@@ -12,7 +12,7 @@ import { MetaTag, Notice, StatusPill, rowTone } from "@/components/app/status"
 import { WeekNav } from "@/components/app/week-nav"
 import { OTHER_TIME, PERSONAS, PROJECTS } from "@/data/reference-data"
 import { fmtClock, fmtDay, fmtDayShort, fmtH, fmtWeekday, hm, parseYmd, periodDays, periodKey, todayStr } from "@/lib/dates"
-import { assigned, tasksFor, gridValidate, gridWeekOf, hiddenCount, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
+import { assigned, openOn, tasksFor, gridValidate, gridWeekOf, hiddenCount, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { EmployeeSwitcher, useActingFor } from "@/components/app/employee-switcher"
@@ -32,12 +32,15 @@ interface RowProps {
 function HoursInput({ row, i, days, editable, v, onHours, className }: RowProps & { i: number; className?: string }) {
   const { lang, t } = useT()
   const bad = v.bad.has(`${row.id}:${i}`) || (v.dayBad.has(i) && row.h[i] !== "")
+  // Days on or after the project left Forecast are read-only; hours already there stay, marked for the approver.
+  const closed = !openOn(row.proj, days[i])
   return (
     <input
       inputMode="decimal"
       autoComplete="off"
       value={row.h[i]}
-      disabled={!editable}
+      disabled={!editable || closed}
+      title={closed ? `Closed for hours: ${row.proj} left Forecast on ${PROJECTS[row.proj].closedFrom}` : undefined}
       aria-invalid={bad || undefined}
       aria-label={`${row.proj} ${fmtDay(days[i], lang)} ${t("hours")}`}
       placeholder="0"
@@ -49,9 +52,24 @@ function HoursInput({ row, i, days, editable, v, onHours, className }: RowProps 
         "disabled:border-transparent disabled:bg-muted/60 disabled:text-muted-foreground",
         days[i] === todayStr() && "border-primary/50",
         bad && "border-destructive bg-destructive-soft text-destructive",
+        closed && row.h[i] !== "" && "disabled:bg-warning-soft disabled:text-warning",
         className,
       )}
     />
+  )
+}
+
+/** Shown on a project that left Forecast this week: from when hours are closed, and any hours already entered after that. */
+function StageNote({ proj, lines, days }: { proj: string; lines: GridRow[]; days: string[] }) {
+  const { lang } = useT()
+  const p = PROJECTS[proj]
+  if (!p.closedFrom) return null
+  const after = lines.reduce((a, r) => a + r.h.reduce((b, x, i) => b + (openOn(proj, days[i]) ? 0 : Number(String(x).replace(",", ".")) || 0), 0), 0)
+  return (
+    <Notice tone="warning" className="mt-2 text-sm">
+      Odoo moved this project to <b>{p.stage}</b> on {fmtDay(p.closedFrom, lang)}. Days from then on are closed for hours.
+      {after > 0 && <> {fmtH(after, lang)} h entered after that date stay on the line and go to the approver for review.</>}
+    </Notice>
   )
 }
 
@@ -215,6 +233,7 @@ function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { ro
                     <span>{proj === OTHER_TIME ? PROJECTS[proj].name : <>{proj} <span className="font-normal text-muted-foreground">{PROJECTS[proj].name}</span></>}<BillTag proj={proj} /></span>
                     <ShowSwitch proj={proj} total={total} inline />
                   </div>
+                  <StageNote proj={proj} lines={lines} days={days} />
                 </th>
               </tr>,
               ...lines.map(r => (
@@ -276,6 +295,7 @@ function ModernCards({ rows, days, editable, v, onHours, locked, onOther }: { ro
               </div>
               <ShowSwitch proj={proj} total={total} />
             </div>
+            <StageNote proj={proj} lines={lines} days={days} />
             {/* One line per task, each with its own week strip; the project total sums the lines. */}
             {lines.map((r, li) => {
               const ed = editable(r)
@@ -338,6 +358,7 @@ export default function ProjectHoursView() {
   const locked = off !== 0 // only the current pay period is editable
   const editable = (r: GridRow) => !locked && r.status !== "Approved" && !r.archived
   const saveDraft = useDemo(st => st.saveGridDraft)
+  const addGridTask = useDemo(st => st.addGridTask)
   const [strict, setStrict] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
   const [addOpen, setAddOpen] = useState<false | "project" | "other">(false)
@@ -473,7 +494,7 @@ export default function ProjectHoursView() {
         </div>
       </div>
 
-      <ProjectSearch emp={emp} isShown={c => visible.some(r => r.proj === c)} className="max-w-md" />
+      <ProjectSearch emp={emp} isShown={c => visible.some(r => r.proj === c)} onAdd={locked ? undefined : c => !!addGridTask(c)} className="max-w-md" />
 
       <Highlightable hl="grid">
         {modern ? (

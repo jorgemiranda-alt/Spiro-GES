@@ -4,6 +4,8 @@ export interface Project {
   approver: string; est: number; used: number; active: boolean; nonBill?: boolean; startIn?: number;
   /** Odoo CRM stage. Hours are allowed only in ELIGIBLE_STAGES (DEC-046); `active` is derived from it. */
   stage?: string;
+  /** Day the project left an eligible stage. Days before it stay open; it stays listed for that week only. */
+  closedFrom?: string;
 }
 export type PersonaId = "ava" | "lukas" | "zofia" | "maya" | "oliver";
 export type ViewId = "home" | "punch" | "timecard" | "grid" | "kiosk" | "journeys" | "timeoff" | "projects" | "approvals" | "team";
@@ -90,17 +92,27 @@ import { ORG, ORG_ENTRIES } from "./org.generated"
 /* Real names live only in a git-ignored local file (data/org.names.local.json); the public build keeps generated names. */
 const localNames = Object.values(import.meta.glob<Record<string, string>>("./org.names.local.json", { eager: true, import: "default" }))[0] || {}
 ORG.forEach(p => { if (localNames[p.pn]) p.name = localNames[p.pn] })
-export const AVA_PN = "004015744"
+/** Persona label from UKG: name · job · employee type (access profile without the company prefix), e.g. "Spiro Senior Detailer · Non-Union Hourly". */
+const ukgLabel = (o: { name: string; job: string; profile: string }) => `${o.name} · ${o.job} · ${o.profile.replace(/^(GES|Spiro|NA) (Employee )?/, "")}`
+export const AVA_PN = "004015744", ZOFIA_PN = "000122569", LUKAS_PN = "000095084"
+// ponytail: demo assignment. UAT has no link from UKG labor project numbers (6 digits) to Odoo projects (9 digits) (C-01), so each
+// UKG project on Ava's and Zofia's real timecards is mapped to a UAT Odoo project with order lines. Times and hours stay real.
+// Swap for the Odoo assignment feed once it exists.
+export const DEMO_ODOO_MAP: Record<string, string> = {}
+{
+  const pool = ODOO_CATALOG.filter(o => o.lines.length && !ODOO_PROJECTS.some(m => m.code === o.code)).map(o => o.code)
+  ORG_ENTRIES.forEach(e => {
+    if (!e.project || (e.pn !== AVA_PN && e.pn !== ZOFIA_PN)) return
+    e.project = DEMO_ODOO_MAP[e.project] ??= pool[Object.keys(DEMO_ODOO_MAP).length % pool.length]
+    e.sub = "" // UKG SubJobs have no Odoo equivalent; the seed picks one of the person's Odoo tasks.
+  })
+}
 const avaOrg = ORG.find(p => p.pn === AVA_PN)
 
 const avaCodes = [...new Set(ORG_ENTRIES.filter(e => e.pn === AVA_PN && e.project).map(e => e.project))]
-avaCodes.forEach(code => {
-  const subs = [...new Set(ORG_ENTRIES.filter(e => e.project === code && e.sub).map(e => e.sub))]
-  PROJECTS[code] = { name: `Project ${code}`, client: "UKG labor project", show: "—", umbrella: "", tasks: subs.length ? subs : ["SubJob 001"], taskReq: false, approver: "oliver", est: 0, used: 0, active: true }
-})
 if (avaOrg) Object.assign(PERSONAS.ava, {
   pn: AVA_PN, name: avaOrg.name, short: avaOrg.name.split(" ")[0], initials: avaOrg.name.split(" ").map(w => w[0]).join(""),
-  label: `${avaOrg.name} · US · Hourly (punch)`, role: avaOrg.job, projects: avaCodes,
+  label: ukgLabel(avaOrg), role: avaOrg.job, projects: avaCodes,
 })
 
 /* ---------- Real salaried employee (Spiro UAT): Maya is UKG person 004017719, projects from Odoo ---------- */
@@ -117,42 +129,55 @@ ODOO_PROJECTS.forEach((o, i) => {
 /** Full Odoo catalog (all "Put to Work" projects synced to UAT), searchable with its Odoo details. */
 export const ODOO_DETAILS: Record<string, OdooCatalogProject> = Object.fromEntries(ODOO_CATALOG.map(o => [o.code, o]))
 ODOO_CATALOG.forEach(o => {
-  PROJECTS[o.code] ??= { name: o.event, client: `Odoo · ${o.type || o.stage}${o.division ? ` · ${o.division}` : ""}`, show: o.start ? `${o.start} – ${o.end}` : "—",
+  PROJECTS[o.code] ??= { name: o.event, client: `Odoo · ${o.type || "project"}${o.division ? ` · ${o.division}` : ""}`, show: o.start ? `${o.start} – ${o.end}` : "—",
     umbrella: "", tasks: [...new Set(o.lines.map(l => l[3]).filter(Boolean))], taskReq: true, approver: "oliver", est: 0, used: 0, active: true, stage: o.stage }
 })
 const mayaOrg = ORG.find(p => p.pn === MAYA_PN)
 if (mayaOrg) Object.assign(PERSONAS.maya, {
   pn: MAYA_PN, name: mayaOrg.name, short: mayaOrg.name.split(" ")[0], initials: mayaOrg.name.split(" ").map(w => w[0]).join(""),
-  label: `${mayaOrg.name} · US · Salaried`, role: mayaOrg.job, country: "US", projects: ODOO_PROJECTS.map(o => o.code),
+  label: ukgLabel(mayaOrg), role: mayaOrg.job, country: "US", projects: ODOO_PROJECTS.map(o => o.code),
 })
 const oliverOrg = ORG.find(p => p.pn === PERSONAS.oliver.pn)
 if (oliverOrg) Object.assign(PERSONAS.oliver, {
   name: oliverOrg.name, short: oliverOrg.name.split(" ")[0], initials: oliverOrg.name.split(" ").map(w => w[0]).join(""),
-  label: `${oliverOrg.name} · Manager`, role: oliverOrg.job, country: "US",
+  label: ukgLabel(oliverOrg), role: oliverOrg.job, country: "US",
 })
 APPROVERS.oliver = PERSONAS.oliver.name
 
 /* ---------- More real hourly employees (Spiro UAT, hyperfind "Spiro Non-Union") ----------
    Zofia is 000122569 (Spiro test employee, real timecard spans). Lukas is 000095084 (real time off; UAT has no timecard spans
    for him, so his kiosk projects stay sample). Both are US employees in UKG, so they use the US time-off subtypes. */
-export const ZOFIA_PN = "000122569", LUKAS_PN = "000095084"
-function realHourly(id: PersonaId, pn: string, kind: string) {
+function realHourly(id: PersonaId, pn: string) {
   const o = ORG.find(p => p.pn === pn)
   if (!o) return
   Object.assign(PERSONAS[id], {
     pn, name: o.name, short: o.name.split(" ")[0], initials: o.name.split(" ").map(w => w[0]).join(""),
-    label: `${o.name} · US · Hourly (${kind})`, role: o.job, country: "US", lang: "en",
+    label: ukgLabel(o), role: o.job, country: "US", lang: "en",
   })
   LABOR.byPersona[id].location = `US/SPR/${o.site}/${o.job}`
 }
-realHourly("lukas", LUKAS_PN, "kiosk")
-realHourly("zofia", ZOFIA_PN, "grid")
+realHourly("lukas", LUKAS_PN)
+realHourly("zofia", ZOFIA_PN)
 const zofiaCodes = [...new Set(ORG_ENTRIES.filter(e => e.pn === ZOFIA_PN && e.project).map(e => e.project))]
-zofiaCodes.forEach(code => {
-  const subs = [...new Set(ORG_ENTRIES.filter(e => e.project === code && e.sub).map(e => e.sub))]
-  PROJECTS[code] ||= { name: `Project ${code}`, client: "UKG labor project", show: "—", umbrella: "", tasks: subs.length ? subs : ["SubJob 001"], taskReq: false, approver: "oliver", est: 0, used: 0, active: true }
-})
 if (zofiaCodes.length) PERSONAS.zofia.projects = zofiaCodes
+// Demo-assigned Odoo projects are "Put to Work" in UAT; set to Forecast so hours are allowed (DEC-046).
+;[...avaCodes, ...zofiaCodes].forEach(c => { if (PROJECTS[c]) PROJECTS[c].stage = "Forecast" })
+const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+const now = new Date(), monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+// ponytail: demo stage change. Zofia's project with real hours on Monday and Tuesday of the week the seed replays into this
+// week moved from Forecast to Put to Work this Tuesday, so Monday stays open and Tuesday's hours show as flagged.
+// Real dates come from Odoo crm.lead date_last_stage_update once integrated.
+{
+  const mon = (day: string) => { const d = new Date(day + "T00:00:00"); return [ymdOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7))), (d.getDay() + 6) % 7] as const }
+  const spans = ORG_ENTRIES.filter(e => e.pn === ZOFIA_PN && e.project)
+  const replayed = [...new Set(spans.map(e => mon(e.day)[0]))].sort().slice(-2)[0]
+  const days = (c: string) => new Set(spans.filter(e => e.project === c && mon(e.day)[0] === replayed).map(e => mon(e.day)[1]))
+  const pick = zofiaCodes.find(c => days(c).has(0) && days(c).has(1)) || zofiaCodes.find(c => days(c).has(1)) || zofiaCodes[0]
+  if (pick && PROJECTS[pick]) Object.assign(PROJECTS[pick], {
+    stage: "Put to Work", closedFrom: ymdOf(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1)),
+  })
+}
+const weekStart = ymdOf(monday)
 
 /** Admin setting (A-100): Odoo CRM stages that accept hours. DEC-046: Forecast only. */
 export const ELIGIBLE_STAGES = ["Forecast"]
@@ -160,5 +185,6 @@ export const ELIGIBLE_STAGES = ["Forecast"]
 Object.values(PROJECTS).forEach(p => {
   if (p.nonBill) return
   p.stage ??= p.active ? "Forecast" : "Closed"
-  p.active = ELIGIBLE_STAGES.includes(p.stage)
+  // A project that left an eligible stage this week stays listed (its earlier days are still open); from next week on it is hidden.
+  p.active = ELIGIBLE_STAGES.includes(p.stage) || (!!p.closedFrom && p.closedFrom > weekStart)
 })

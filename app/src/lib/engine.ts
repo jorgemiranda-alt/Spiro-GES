@@ -37,14 +37,19 @@ export function isPunchOdooHidden(s: DemoState, emp: string, code: string) {
 export function startNote(code: string) {
   const d = PROJECTS[code].startIn || 0
   const p = PROJECTS[code]
-  return !p.active ? (p.stage === "Closed" ? "Completed" : `${p.stage} · not open for hours`) : d > 0 ? `Starts in ${d} days` : ""
+  return !p.active ? (p.stage === "Closed" ? "Completed" : `${p.stage} · not open for hours`)
+    : p.closedFrom ? `${p.stage} since ${p.closedFrom} · closed for hours from then` : d > 0 ? `Starts in ${d} days` : ""
 }
+
+/** False on and after the day the project left an eligible stage (DEC-046). */
+export const openOn = (code: string, day: string) => { const p = PROJECTS[code]; return !p?.closedFrom || day < p.closedFrom }
 
 export function validateProject(s: DemoState, emp: string, code: string) {
   const pr = PROJECTS[code]
   if (!pr) return `${code} is not a Spiro project code. Scan again or ask your supervisor.`
   if (!pr.active) return pr.stage === "Closed" ? `${code} is closed. Select an active assigned project.`
     : `${code} is in Odoo stage "${pr.stage}". Hours are allowed only in ${ELIGIBLE_STAGES.join(", ")}.`
+  if (!openOn(code, todayStr())) return `${code} moved to Odoo stage "${pr.stage}" on ${pr.closedFrom}. Hours are allowed only in ${ELIGIBLE_STAGES.join(", ")}.`
   if (!assigned(s, emp).includes(code)) return `${code} is not assigned to you. Select an active assigned project.`
   return null
 }

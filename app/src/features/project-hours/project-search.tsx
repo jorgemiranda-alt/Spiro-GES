@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react"
-import { ChevronDown, Eye, Search, X } from "lucide-react"
+import { ChevronDown, Eye, Plus, Search, X } from "lucide-react"
 import { toast } from "sonner"
 import { StatusPill } from "@/components/app/status"
 import { Button } from "@/components/ui/button"
@@ -48,7 +48,8 @@ function locateSoon(code: string, tries = 6): Promise<boolean> {
  * It never assigns anything: results come only from assigned(), and picking one either goes to its
  * existing row or restores it through the same visibility switch as the rest of the screen.
  */
-export function ProjectSearch({ emp, isShown, className }: { emp: string; isShown: (code: string) => boolean; className?: string }) {
+/** onAdd: given when the viewed week is editable; picking a project with no row adds one there. */
+export function ProjectSearch({ emp, isShown, onAdd, className }: { emp: string; isShown: (code: string) => boolean; onAdd?: (code: string) => boolean; className?: string }) {
   const s = useDemo(st => st.s)
   const setHidden = useDemo(st => st.setProjectHidden)
   const { at } = useT()
@@ -81,7 +82,9 @@ export function ProjectSearch({ emp, isShown, className }: { emp: string; isShow
     const st = stateOf(code)
     if (st === "away") {
       reset()
-      toast(at("projNotThisWeek", { code }))
+      if (!onAdd?.(code)) { toast(at("projNotThisWeek", { code })); return }
+      toast.success(at("projAddedToast", { code }))
+      void locateSoon(code)
       return
     }
     if (st === "hidden") {
@@ -207,7 +210,9 @@ export function ProjectSearch({ emp, isShown, className }: { emp: string; isShow
                     <span className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs font-medium text-primary"><Eye className="size-3.5" aria-hidden /> {at("projShow")}</span>
                   </span>
                 )}
-                {st === "away" && <StatusPill tone="neutral" icon={false}>{at("projAway")}</StatusPill>}
+                {st === "away" && (onAdd
+                  ? <span className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs font-medium text-primary"><Plus className="size-3.5" aria-hidden /> {at("projAway")}</span>
+                  : <StatusPill tone="neutral" icon={false}>{at("projNoRow")}</StatusPill>)}
               </li>
             )
           })}

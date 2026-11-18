@@ -1,6 +1,7 @@
 import { AVA_PN, LABOR, PERSONAS, PROJECTS, ZOFIA_PN } from "@/data/reference-data"
 import { ODOO_PROJECTS, ORG_ENTRIES } from "@/data/org.generated"
 import { timeOffSeed, ukgRequests } from "@/data/time-off"
+import { tasksFor } from "@/lib/engine"
 import { addDays, periodDays, periodKey, todayStr, ymd } from "@/lib/dates"
 import type { Approval, DemoState, GridRow, InboxItem, MissedPunchRequest, Punch, PunchType } from "./types"
 
@@ -57,7 +58,7 @@ export function seed(): DemoState {
   const zRows = (week: string | undefined, upTo: number, status: GridRow["status"]) => {
     const by = new Map<string, number[]>()
     zSpans.filter(e => zw(e.day)[0] === week && zw(e.day)[1] < upTo).forEach(e => {
-      const k = `${e.project}|${e.sub || PROJECTS[e.project]?.tasks[0] || ""}`
+      const k = `${e.project}|${e.sub || tasksFor("zofia", e.project)[0] || ""}`
       const h = by.get(k) || Array(7).fill(0)
       h[zw(e.day)[1]] += e.hours
       by.set(k, h)
@@ -100,7 +101,7 @@ function realPunches(prev: string[], cur: string[]): Punch[] {
     const spans = (byDay.get(src[i - (target.length - src.length)]) || []).sort((a, b) => a.start.localeCompare(b.start))
     spans.forEach((e, j) => {
       const contiguous = j > 0 && spans[j - 1].end === e.start
-      out.push(...seedDay(date, [[local(e.start), contiguous ? "XFER" : "IN", e.project || undefined, e.sub || undefined]]))
+      out.push(...seedDay(date, [[local(e.start), contiguous ? "XFER" : "IN", e.project || undefined, e.sub || (e.project ? tasksFor("ava", e.project)[0] : undefined)]]))
       if (!spans[j + 1] || spans[j + 1].start !== e.end) out.push(...seedDay(date, [[local(e.end), "OUT"]]))
     })
   })
@@ -148,7 +149,11 @@ export function load(): DemoState {
     const raw = localStorage.getItem(STORE_KEY)
     if (raw) {
       const s = JSON.parse(raw) as DemoState
-      if (s && s.v === 4 && s.seedWeek === periodKey(0)) {
+      // Saved state that points at projects the current data no longer has (e.g. after the snapshot changes) is reseeded, not rendered.
+      const known = (c: string | null | undefined) => !c || !!PROJECTS[c]
+      const stale = s && (Object.values(s.grid || {}).some(w => Object.values(w).some(x => x.rows.some(r => !known(r.proj))))
+        || Object.values(s.punches || {}).some(ps => ps.some(x => !known(x.proj))))
+      if (s && s.v === 4 && s.seedWeek === periodKey(0) && !stale) {
         s.inbox ||= seedInbox()
         if (!s.missedPunches) seedMissedPunches(s)
         // Saved before the UKG leave snapshot was added: add the team's real leave once.

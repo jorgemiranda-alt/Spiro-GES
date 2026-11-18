@@ -157,8 +157,8 @@ export function ManageOdooPanel({ open, onOpenChange, onAdded }: { open: boolean
           </div>
           <ul className="divide-y rounded-2xl border">
             {matches.map(([code, p]) => (
-              <li key={code} className="flex items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1 text-sm">
+              <li key={code} /* not open for hours: badge drops under the details on phones */ className={p.active ? "flex items-center gap-3 px-4 py-3" : "flex flex-col items-start gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3"}>
+                <div className="min-w-0 flex-1 self-stretch text-sm sm:self-auto">
                   <div className="font-medium">{code} · {p.name}</div>
                   <div className="truncate text-muted-foreground">{p.client}{p.show !== "—" ? ` · ${p.show}` : ""}</div>
                   <OdooDetails code={code} />
