@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react"
-import { Eye, Search, X } from "lucide-react"
+import { ChevronDown, Eye, Search, X } from "lucide-react"
 import { toast } from "sonner"
 import { StatusPill } from "@/components/app/status"
 import { Button } from "@/components/ui/button"
@@ -64,9 +64,10 @@ export function ProjectSearch({ emp, isShown, className }: { emp: string; isShow
   // The whole assigned list, not only the rows on screen.
   const odoo = s.odooAssignments
   const all = useMemo(() => assigned({ odooAssignments: odoo } as typeof s, emp).map(code => ({ code })), [odoo, emp]) // eslint-disable-line react-hooks/exhaustive-deps
-  const found = useMemo(() => searchProjects(all, q), [all, q])
-  const results = found.slice(0, MAX_RESULTS)
-  const listOpen = open && q.trim() !== ""
+  // Blank field = project selector: every assigned project. Typing narrows it.
+  const found = useMemo(() => q.trim() ? searchProjects(all, q) : all, [all, q])
+  const results = q.trim() ? found.slice(0, MAX_RESULTS) : found
+  const listOpen = open
   const current = Math.min(active, Math.max(results.length - 1, 0))
 
   const stateOf = (code: string): "shown" | "hidden" | "away" =>
@@ -147,9 +148,11 @@ export function ProjectSearch({ emp, isShown, className }: { emp: string; isShow
           value={q}
           onChange={e => { setQ(e.target.value); setOpen(true); setActive(0); setError(null) }}
           onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           onKeyDown={onKey}
           className="h-11 w-full rounded-lg border border-input bg-transparent pr-10 pl-9 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-10 sm:text-sm"
         />
+        {!q && <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />}
         {q && (
           <button
             type="button"
