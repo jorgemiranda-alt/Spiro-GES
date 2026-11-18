@@ -2,6 +2,8 @@
 export interface Project {
   name: string; client: string; show: string; umbrella: string; tasks: string[]; taskReq: boolean;
   approver: string; est: number; used: number; active: boolean; nonBill?: boolean; startIn?: number;
+  /** Odoo CRM stage. Hours are allowed only in ELIGIBLE_STAGES (DEC-046); `active` is derived from it. */
+  stage?: string;
 }
 export type PersonaId = "ava" | "lukas" | "zofia" | "maya" | "oliver";
 export type ViewId = "home" | "punch" | "timecard" | "grid" | "kiosk" | "journeys" | "timeoff" | "projects" | "approvals" | "team";
@@ -108,13 +110,15 @@ export const MAYA_PN = "004017719"
 const ODOO_SAMPLE: [number, number][] = [[120, 64], [200, 188], [80, 12], [160, 172]]
 ODOO_PROJECTS.forEach((o, i) => {
   const [est, used] = ODOO_SAMPLE[i % ODOO_SAMPLE.length]
-  PROJECTS[o.code] = { name: o.event, client: "Odoo · Put to Work", show: `${o.start} – ${o.end}`, umbrella: "", tasks: o.tasks, taskReq: true, approver: "oliver", est, used, active: true }
+  PROJECTS[o.code] = { name: o.event, client: "Odoo project", show: `${o.start} – ${o.end}`, umbrella: "", tasks: o.tasks, taskReq: true, approver: "oliver", est, used, active: true,
+    // ponytail: demo stage. These are "Put to Work" in UAT; set to Forecast so the salaried flow has projects open for hours (DEC-046).
+    stage: "Forecast" }
 })
 /** Full Odoo catalog (all "Put to Work" projects synced to UAT), searchable with its Odoo details. */
 export const ODOO_DETAILS: Record<string, OdooCatalogProject> = Object.fromEntries(ODOO_CATALOG.map(o => [o.code, o]))
 ODOO_CATALOG.forEach(o => {
   PROJECTS[o.code] ??= { name: o.event, client: `Odoo · ${o.type || o.stage}${o.division ? ` · ${o.division}` : ""}`, show: o.start ? `${o.start} – ${o.end}` : "—",
-    umbrella: "", tasks: [...new Set(o.lines.map(l => l[3]).filter(Boolean))], taskReq: true, approver: "oliver", est: 0, used: 0, active: true }
+    umbrella: "", tasks: [...new Set(o.lines.map(l => l[3]).filter(Boolean))], taskReq: true, approver: "oliver", est: 0, used: 0, active: true, stage: o.stage }
 })
 const mayaOrg = ORG.find(p => p.pn === MAYA_PN)
 if (mayaOrg) Object.assign(PERSONAS.maya, {
@@ -149,3 +153,12 @@ zofiaCodes.forEach(code => {
   PROJECTS[code] ||= { name: `Project ${code}`, client: "UKG labor project", show: "—", umbrella: "", tasks: subs.length ? subs : ["SubJob 001"], taskReq: false, approver: "oliver", est: 0, used: 0, active: true }
 })
 if (zofiaCodes.length) PERSONAS.zofia.projects = zofiaCodes
+
+/** Admin setting (A-100): Odoo CRM stages that accept hours. DEC-046: Forecast only. */
+export const ELIGIBLE_STAGES = ["Forecast"]
+// Sample projects without an Odoo stage: open ones are Forecast, finished ones are Closed.
+Object.values(PROJECTS).forEach(p => {
+  if (p.nonBill) return
+  p.stage ??= p.active ? "Forecast" : "Closed"
+  p.active = ELIGIBLE_STAGES.includes(p.stage)
+})

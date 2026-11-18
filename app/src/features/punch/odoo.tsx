@@ -111,7 +111,7 @@ export function ManageOdooPanel({ open, onOpenChange, onAdded }: { open: boolean
   const inList = new Set(list)
   const query = q.trim().toLocaleLowerCase()
   const matches = Object.entries(PROJECTS).filter(([code, p]) =>
-    p.active && ODOO_DETAILS[code] && (p.startIn || 0) <= HIDE_AHEAD_DAYS && !inList.has(code) &&
+    ODOO_DETAILS[code] && (p.startIn || 0) <= HIDE_AHEAD_DAYS && !inList.has(code) &&
     (!query || [code, p.name, p.client, p.show, p.umbrella, odooText(code)].join(" ").toLocaleLowerCase().includes(query)))
   const group = (title: string, codes: string[], empty: string) => (
     <section className="space-y-2">
@@ -163,10 +163,12 @@ export function ManageOdooPanel({ open, onOpenChange, onAdded }: { open: boolean
                   <div className="truncate text-muted-foreground">{p.client}{p.show !== "—" ? ` · ${p.show}` : ""}</div>
                   <OdooDetails code={code} />
                 </div>
-                <Button size="sm" onClick={() => { if (addOdoo(code)) { onAdded(code); toast.success(`${code} added and selected for this punch.`) } }}><Plus /> Add</Button>
+                {p.active
+                  ? <Button size="sm" onClick={() => { if (addOdoo(code)) { onAdded(code); toast.success(`${code} added and selected for this punch.`) } }}><Plus /> Add</Button>
+                  : <StatusPill icon={false}>{p.stage} · not open for hours</StatusPill>}
               </li>
             ))}
-            {!matches.length && <li className="px-4 py-3 text-sm text-muted-foreground">{q ? "No active projects match your search." : "No additional active projects are available in the demo catalog."}</li>}
+            {!matches.length && <li className="px-4 py-3 text-sm text-muted-foreground">{q ? "No projects match your search." : "No additional projects are available in the demo catalog."}</li>}
           </ul>
         </div>
       ) : (

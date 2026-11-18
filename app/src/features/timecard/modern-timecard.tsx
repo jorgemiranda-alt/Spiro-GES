@@ -10,7 +10,7 @@ import { MetaTag, Notice, StatusPill } from "@/components/app/status"
 import { PERSONAS, PROJECTS, type PersonaId } from "@/data/reference-data"
 import { fmtDay, fmtH, fmtWeekday, parseYmd, todayStr } from "@/lib/dates"
 import {
-  assigned, breakMinutes, derivedEntry, entryHours, HIDE_AHEAD_DAYS, isHidden, laborDefaults, laborParts, projectsOnDay, type Day,
+  assigned, breakMinutes, derivedEntry, entryHours, HIDE_AHEAD_DAYS, isHidden, laborDefaults, laborParts, projectsOnDay, startNote, type Day,
 } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -82,7 +82,7 @@ function ProjectCard({ emp, day, code, disabled }: { emp: string; day: Day; code
           </h3>
           <p className="truncate text-sm text-muted-foreground">{[p.client, p.show !== "—" && p.show].filter(Boolean).join(" · ")}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <StatusPill tone={p.active ? "success" : "neutral"} icon={false}>{p.active ? "Active" : "Completed"}</StatusPill>
+            <StatusPill tone={p.active ? "success" : "neutral"} icon={false}>{p.active ? "Active" : startNote(code)}</StatusPill>
             {seg?.task && <MetaTag>{t("task")}: {seg.task}</MetaTag>}
             {lp.title !== "—" && <MetaTag>{lp.title}</MetaTag>}
           </div>

@@ -1,5 +1,5 @@
 /* Punch, timecard and project-hours rules, ported from the original prototype as pure functions. */
-import { LABOR, PERSONAS, PROJECTS, laborTaskName, type LaborDefaults, type PersonaId } from "@/data/reference-data"
+import { ELIGIBLE_STAGES, LABOR, PERSONAS, PROJECTS, laborTaskName, type LaborDefaults, type PersonaId } from "@/data/reference-data"
 import { hm, mins, parseYmd, periodDays, periodKey, todayStr, tsDate, tsTime } from "./dates"
 import type { DemoState, GridWeek, Labor, ModernEntry, Punch } from "@/store/types"
 
@@ -36,14 +36,16 @@ export function isPunchOdooHidden(s: DemoState, emp: string, code: string) {
 }
 export function startNote(code: string) {
   const d = PROJECTS[code].startIn || 0
-  return !PROJECTS[code].active ? "Completed" : d > 0 ? `Starts in ${d} days` : ""
+  const p = PROJECTS[code]
+  return !p.active ? (p.stage === "Closed" ? "Completed" : `${p.stage} · not open for hours`) : d > 0 ? `Starts in ${d} days` : ""
 }
 
 export function validateProject(s: DemoState, emp: string, code: string) {
   const pr = PROJECTS[code]
   if (!pr) return `${code} is not a Spiro project code. Scan again or ask your supervisor.`
+  if (!pr.active) return pr.stage === "Closed" ? `${code} is closed. Select an active assigned project.`
+    : `${code} is in Odoo stage "${pr.stage}". Hours are allowed only in ${ELIGIBLE_STAGES.join(", ")}.`
   if (!assigned(s, emp).includes(code)) return `${code} is not assigned to you. Select an active assigned project.`
-  if (!pr.active) return `${code} is closed. Select an active assigned project.`
   return null
 }
 
