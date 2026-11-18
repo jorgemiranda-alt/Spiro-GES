@@ -19,10 +19,10 @@ import { useDemo } from "@/store/store"
 const BY = new Map(ORG.map(p => [p.pn, p]))
 const KIDS = childrenOf(ORG)
 const LOW_PTO = 8 // hours; one working day or less left
-// UKG accrual balances in hours: [available, taken] per code (see ORG_BALANCES).
-const CODES = [["Vacation", 0], ["Personal care", 2], ["Volunteer time off", 4]] as const
+// UKG accrual balances in hours: [available, taken, planned] per code (see ORG_BALANCES).
+const CODES = [["Vacation", 0], ["Personal Care", 3], ["Volunteer Time Off", 6], ["Milestone", 12]] as const
 const leave = (pn: string) => ({ pto: ORG_BALANCES[pn]?.[0] ?? 0 })
-const TYPE_LABEL = { pto: "Vacation", personal: "Personal care", vto: "Volunteer time off", milestone: "Milestone", other: "Time off" }
+const TYPE_LABEL = { vacation: "Vacation", personalCare: "Personal Care", vto: "Volunteer Time Off", milestone: "Milestone", other: "Time off" }
 const TODAY = todayStr(), SOON = ymd(addDays(new Date(), 30))
 /** Approved and submitted leave from today on, per person. */
 const upcoming = (pn: string) => ORG_LEAVE.filter(l => l[0] === pn && l[2] >= TODAY)
@@ -170,7 +170,7 @@ export default function TeamView() {
       </ul>
       <p className="text-xs text-muted-foreground">
         Managers see direct and indirect reports and the projects they work on; employees who are not managers see only their assigned projects and the people on them (DEC-026).
-        Leave balances and time off are UKG data from the Spiro UAT snapshot of {LEAVE_SYNCED}; vacation shows as PTO.
+        Leave balances and time off are UKG data from the Spiro UAT snapshot of {LEAVE_SYNCED}; shown by UKG subtype.
       </p>
 
       <PersonPanel p={open} onClose={() => setOpen(null)} onDrill={drill} />
@@ -228,14 +228,14 @@ function PersonPanel({ p, onClose, onDrill }: { p: OrgPerson | null; onClose: ()
           <section className="space-y-3">
             <h3 className="flex items-center gap-2 font-semibold">Leave balance <MetaTag>UKG · {LEAVE_SYNCED}</MetaTag></h3>
             {CODES.map(([label, i]) => {
-              const avail = bal[i] ?? 0, taken = bal[i + 1] ?? 0
+              const avail = bal[i] ?? 0, taken = bal[i + 1] ?? 0, planned = bal[i + 2] ?? 0
               return (
                 <div key={label} className="space-y-1">
                   <div className="flex justify-between gap-3">
                     <span>{label}</span>
-                    <span className="tabular-nums"><b>{avail} h</b> <span className="text-muted-foreground">available · {taken} h taken</span></span>
+                    <span className="tabular-nums"><b>{avail} h</b> <span className="text-muted-foreground">available · {taken} h taken{planned > 0 && ` · ${planned} h booked`}</span></span>
                   </div>
-                  <Progress value={avail + taken > 0 ? (Math.max(avail, 0) / (avail + taken)) * 100 : 0} aria-label={`${label} balance`}
+                  <Progress value={avail + taken + planned > 0 ? (Math.max(avail, 0) / (avail + taken + planned)) * 100 : 0} aria-label={`${label} balance`}
                     className={cn("h-1.5", i === 0 && avail <= LOW_PTO && "[&>*]:bg-warning")} />
                 </div>
               )

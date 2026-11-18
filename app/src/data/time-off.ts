@@ -13,28 +13,37 @@ export interface TimeOffType { id: string; label: string; durations: string[]; a
 
 export const TO_SAMPLE = {
   employees: {
-    ava: { name: "Ava Mitchell", manager: "oliver", types: ["pto", "sick", "personal"] },
-    maya: { name: PERSONAS.maya.name, manager: "oliver", types: ["pto", "sick", "personal"] },
-    priya: { name: "Priya Shah", manager: "oliver", types: ["pto", "personal"] },
-    marcus: { name: "Marcus Lee", manager: "oliver", types: ["pto", "sick"] },
-    lukas: { name: "Lukas Weber", manager: "jonas", types: ["pto", "sick"] },
-    zofia: { name: "Zofia Kowalska", manager: "camille", types: ["pto", "sick"] },
-    oliver: { name: "Oliver Grant", manager: "camille", types: ["pto", "sick", "personal"] },
+    ava: { name: "Ava Mitchell", manager: "oliver", types: ["vacation", "personalCare", "vto", "milestone"] },
+    maya: { name: PERSONAS.maya.name, manager: "oliver", types: ["vacation", "personalCare", "vto", "milestone"] },
+    priya: { name: "Priya Shah", manager: "oliver", types: ["vacation", "personalCare", "vto", "milestone"] },
+    marcus: { name: "Marcus Lee", manager: "oliver", types: ["vacation", "personalCare", "vto", "milestone"] },
+    lukas: { name: PERSONAS.lukas.name, manager: "oliver", types: ["vacation", "personalCare", "vto", "milestone"] },
+    zofia: { name: PERSONAS.zofia.name, manager: "oliver", types: ["vacation", "personalCare", "vto", "milestone"] },
+    oliver: { name: "Oliver Grant", manager: "camille", types: ["vacation", "personalCare", "vto", "milestone"] },
   } as Record<string, { name: string; manager: string; types: string[] }>,
   managers: { oliver: "Oliver Grant", jonas: "Jonas Richter", camille: "Camille Dubois" } as Record<string, string>,
   types: [
     { id: "pto", label: "pto", durations: Object.keys(TO_DURATION), allowPast: false },
     { id: "sick", label: "sick", durations: Object.keys(TO_DURATION), allowPast: true },
     { id: "personal", label: "personal", durations: ["Full Day", "Hours"], allowPast: false },
+    // US employees: the UKG time-off subtypes in Spiro UAT.
+    { id: "vacation", label: "vacation", durations: Object.keys(TO_DURATION), allowPast: false },
+    { id: "personalCare", label: "personalCare", durations: Object.keys(TO_DURATION), allowPast: true },
+    { id: "vto", label: "vto", durations: Object.keys(TO_DURATION), allowPast: false },
+    { id: "milestone", label: "milestone", durations: ["Full Day"], allowPast: false },
   ] as TimeOffType[],
   // Illustrative work calendar and rule configuration; these are not Spiro policy.
   workdays: [1, 2, 3, 4, 5],
-  rules: { pto: { name: "ruleThree", delayMilliseconds: 259200000 } } as Record<string, { name: string; delayMilliseconds: number }>,
+  rules: { pto: { name: "ruleThree", delayMilliseconds: 259200000 }, vacation: { name: "ruleThree", delayMilliseconds: 259200000 } } as Record<string, { name: string; delayMilliseconds: number }>,
   // amount: available now; allowance: this year's entitlement, so hours used = allowance − amount.
   balances: {
     pto: { amount: 72, allowance: 120, unit: "hours" },
     sick: { amount: 40, allowance: 40, unit: "hours" },
     personal: { amount: 16, allowance: 24, unit: "hours" },
+    vacation: { amount: 72, allowance: 120, unit: "hours" },
+    personalCare: { amount: 40, allowance: 48, unit: "hours" },
+    vto: { amount: 16, allowance: 16, unit: "hours" },
+    milestone: { amount: 8, allowance: 8, unit: "hours" },
   } as Record<string, { amount: number; allowance: number; unit: string }>,
   // Illustrative accrual rules behind the balances above: hours earned each two-week pay period,
   // or a yearly grant on January 1, plus carryover and the most a balance can hold.
@@ -42,6 +51,10 @@ export const TO_SAMPLE = {
     pto: { perPeriod: 4.62, carryover: 16, cap: 120 },
     sick: { perPeriod: 3.08, carryover: 24, cap: 80 },
     personal: { yearly: 24, carryover: 0, cap: 24 },
+    vacation: { perPeriod: 4.62, carryover: 16, cap: 120 },
+    personalCare: { yearly: 48, carryover: 0, cap: 48 },
+    vto: { yearly: 16, carryover: 0, cap: 16 },
+    milestone: { yearly: 8, carryover: 0, cap: 8 },
   } as Record<string, { perPeriod?: number; yearly?: number; carryover: number; cap: number }>,
 }
 
@@ -78,19 +91,19 @@ export function timeOffSeed(): TimeOffState {
   }
   return {
     v: 1, lastUpdated: nowTs(), notifications: [], requests: [
-      request("TO-1042", "ava", "pto", 14, 16, "Full Day", "Submitted", "Family trip planned for these dates.", 1),
-      request("TO-1031", "ava", "pto", -14, -13, "Full Day", "Approved", "", 20, { automatic: true }),
-      request("TO-1026", "ava", "personal", 7, 7, "Hours", "Refused", "A personal appointment in the morning.", 23, { reason: "We need coverage for the client setup that morning. Please discuss another date with me." }),
-      request("TO-1015", "ava", "pto", -28, -27, "Full Day", "Cancelled", "Plans changed.", 35),
-      request("TO-1043", "maya", "pto", 8, 10, "Full Day", "Submitted", "Handover notes will be shared before I leave.", 1),
-      request("TO-1044", "priya", "personal", 4, 4, "Full Day", "Submitted", "", 0),
-      request("TO-1045", "marcus", "pto", 3, 3, "Second Half Day", "Submitted", "Leaving after the morning briefing.", 0),
-      request("TO-1046", "lukas", "pto", 9, 9, "Full Day", "Submitted", "", 0),
-      request("TO-1027", "zofia", "pto", 11, 12, "Full Day", "Approved", "", 8),
-      request("TO-1041", "ava", "sick", -5, -4, "Full Day", "Submitted", "Unable to work on these dates.", 0),
+      request("TO-1042", "ava", "vacation", 14, 16, "Full Day", "Submitted", "Family trip planned for these dates.", 1),
+      request("TO-1031", "ava", "vacation", -14, -13, "Full Day", "Approved", "", 20, { automatic: true }),
+      request("TO-1026", "ava", "personalCare", 7, 7, "Hours", "Refused", "A personal appointment in the morning.", 23, { reason: "We need coverage for the client setup that morning. Please discuss another date with me." }),
+      request("TO-1015", "ava", "vacation", -28, -27, "Full Day", "Cancelled", "Plans changed.", 35),
+      request("TO-1043", "maya", "vacation", 8, 10, "Full Day", "Submitted", "Handover notes will be shared before I leave.", 1),
+      request("TO-1044", "priya", "personalCare", 4, 4, "Full Day", "Submitted", "", 0),
+      request("TO-1045", "marcus", "vacation", 3, 3, "Second Half Day", "Submitted", "Leaving after the morning briefing.", 0),
+      request("TO-1046", "lukas", "vacation", 9, 9, "Full Day", "Submitted", "", 0),
+      request("TO-1027", "zofia", "vacation", 11, 12, "Full Day", "Approved", "", 8),
+      request("TO-1041", "ava", "personalCare", -5, -4, "Full Day", "Submitted", "Unable to work on these dates.", 0),
       // Overlaps Ava's TO-1042 so the team calendar shows several people off on the same days.
-      request("TO-1038", "priya", "pto", 14, 16, "Full Day", "Approved", "", 6),
-      request("TO-1039", "marcus", "pto", 13, 16, "Full Day", "Approved", "", 9),
+      request("TO-1038", "priya", "vacation", 14, 16, "Full Day", "Approved", "", 6),
+      request("TO-1039", "marcus", "vacation", 13, 16, "Full Day", "Approved", "", 9),
       ...ukgRequests(),
     ],
   }
@@ -101,19 +114,24 @@ const ORG_BY = new Map(ORG.map(p => [p.pn, p]))
 /** Display name for a UKG person number from the snapshot (generated, or real from the local names file). */
 export const orgName = (pn: string) => ORG_BY.get(pn)?.name
 
-/** Leave balances for a persona or UKG person number: vacation and personal care from the UKG snapshot, the rest sample. */
+/** Leave balances for a persona or UKG person number: the US subtypes from the UKG snapshot, EMEA types sample. */
 export function balancesFor(emp: string): typeof TO_SAMPLE.balances {
   const b = ORG_BALANCES[PERSONAS[emp as PersonaId]?.pn || emp]
   if (!b) return TO_SAMPLE.balances
-  const real = (avail: number, taken: number) => ({ amount: avail, allowance: Math.max(avail + taken, avail, 0), unit: "hours" })
-  return { ...TO_SAMPLE.balances, pto: real(b[0], b[1]), personal: real(b[2], b[3]) }
+  // UKG's available hours already exclude planned (approved future) leave, which the demo deducts itself from its requests:
+  // so amount = available + planned, and the year's total = available + taken + planned.
+  const real = (i: number) => {
+    const [avail = 0, taken = 0, planned = 0] = b.slice(i, i + 3)
+    return { amount: avail + planned, allowance: Math.max(avail + taken + planned, 0), unit: "hours" }
+  }
+  return { ...TO_SAMPLE.balances, vacation: real(0), personalCare: real(3), vto: real(6), milestone: real(12) }
 }
 
-/** Approved and submitted vacation / personal care from the UKG snapshot, one request per UKG period.
+/** Approved and submitted UKG time off (US subtypes) from the snapshot, one request per UKG period.
     Everyone in the snapshot sits under the manager persona, who sees direct and indirect reports (DEC-026). */
 export function ukgRequests(): TimeOffRequest[] {
   const at = `${LEAVE_SYNCED}T09:00:00`
-  return ORG_LEAVE.filter(([, , , , type]) => type === "pto" || type === "personal").map(([pn, start, end, perDay, type, status]) => {
+  return ORG_LEAVE.filter(([, , , , type]) => type !== "other").map(([pn, start, end, perDay, type, status]) => {
     const emp = personaOf(pn) || pn
     const full = perDay >= 8
     return {

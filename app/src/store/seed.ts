@@ -1,10 +1,10 @@
-import { AVA_PN, LABOR, PERSONAS, PROJECTS } from "@/data/reference-data"
+import { AVA_PN, LABOR, PERSONAS, PROJECTS, ZOFIA_PN } from "@/data/reference-data"
 import { ODOO_PROJECTS, ORG_ENTRIES } from "@/data/org.generated"
 import { timeOffSeed, ukgRequests } from "@/data/time-off"
-import { periodDays, periodKey, todayStr } from "@/lib/dates"
+import { addDays, periodDays, periodKey, todayStr, ymd } from "@/lib/dates"
 import type { Approval, DemoState, GridRow, InboxItem, MissedPunchRequest, Punch, PunchType } from "./types"
 
-export const STORE_KEY = "spiro-demo-react-v4"
+export const STORE_KEY = "spiro-demo-react-v6"
 
 const rid = (p: string) => p + Math.random().toString(36).slice(2, 9)
 
@@ -50,8 +50,23 @@ export function seed(): DemoState {
     h: [...h, ...Array(7 - h.length).fill("")].map(v => (v === "" ? "" : String(v))),
     status, note: "", archived: false,
   })
-  st.grid.zofia[periodKey(-1)] = { rows: [row("PL-8804", "Detailing", [6, 6, 6, 6, 6], "Approved"), row("PL-8650", "Install", [2, 2, 1.5, 2, ""], "Approved"), row("PL-8810", "Supplier calls", ["", "", 0.5, "", 2], "Approved")] }
-  st.grid.zofia[periodKey(0)] = { rows: [row("PL-8804", "Detailing", [7.5, 8]), row("OTHER", "General Admin › Email And Data Entry", [0.5, ""])] }
+  // Zofia: her two latest weeks of real UKG spans (Spiro UAT), by project and weekday, on the demo's previous and current week.
+  const zw = (day: string) => { const d = new Date(day + "T00:00:00"); return [ymd(addDays(d, -((d.getDay() + 6) % 7))), (d.getDay() + 6) % 7] as const }
+  const zSpans = ORG_ENTRIES.filter(e => e.pn === ZOFIA_PN && e.project)
+  const zWeeks = [...new Set(zSpans.map(e => zw(e.day)[0]))].sort().slice(-2)
+  const zRows = (week: string | undefined, upTo: number, status: GridRow["status"]) => {
+    const by = new Map<string, number[]>()
+    zSpans.filter(e => zw(e.day)[0] === week && zw(e.day)[1] < upTo).forEach(e => {
+      const k = `${e.project}|${e.sub || PROJECTS[e.project]?.tasks[0] || ""}`
+      const h = by.get(k) || Array(7).fill(0)
+      h[zw(e.day)[1]] += e.hours
+      by.set(k, h)
+    })
+    return [...by].map(([k, h]) => row(k.split("|")[0], k.split("|")[1], h.map(x => (x ? Math.round(x * 100) / 100 : "")), status))
+  }
+  const todayIdx = cur.filter(d => d < today).length
+  st.grid.zofia[periodKey(-1)] = { rows: zRows(zWeeks[1], 7, "Approved") }
+  st.grid.zofia[periodKey(0)] = { rows: zRows(zWeeks[0], todayIdx, "Draft") }
   // Maya: real Odoo projects and service lines (UAT); hours are sample, UAT has no salaried hours yet.
   const O = ODOO_PROJECTS // Emily's real Odoo projects
   st.grid.maya[periodKey(-1)] = { rows: [row(O[0].code, O[0].tasks[0], [4, 5, 4, 3, 4], "Recorded"), row(O[1].code, O[1].tasks[0], [2.5, 2, 3, 3, 2], "Recorded"), row("OTHER", "Meetings › Department", [1.5, 1, 1, 2, 2], "Recorded")] }
@@ -119,11 +134,11 @@ export function seedInbox(): InboxItem[] {
     ({ id: rid("n"), emp, kind, key, vars, at, read, emailed: false })
   return [
     item("ava", "project", "ntProjectHot", { name: "Grace Kim", pct: 102, project: "Global Brand Activation" }, `${todayStr()} 08:15`),
-    item("ava", "timeoff", "ntTimeOffApproved", { type: "sick", start: prev[1], end: prev[1] }, `${prev[2]} 09:40`, true),
+    item("ava", "timeoff", "ntTimeOffApproved", { type: "personalCare", start: prev[1], end: prev[1] }, `${prev[2]} 09:40`, true),
     item("maya", "project", "ntProjectHot", { name: PERSONAS.maya.name, pct: 74, project: PROJECTS[ODOO_PROJECTS[0].code].name }, `${todayStr()} 07:50`),
-    item("zofia", "project", "ntProjectHot", { name: "Zofia Kowalska", pct: 87, project: "Warsaw Retail Event" }, `${prev[4]} 16:10`),
+    item("zofia", "project", "ntProjectHot", { name: PERSONAS.zofia.name, pct: 87, project: PROJECTS[PERSONAS.zofia.projects[0]]?.name || "" }, `${prev[4]} 16:10`),
     item("oliver", "project", "ntProjectHot", { name: "Priya Shah", pct: 91, project: "Global Brand Activation" }, `${todayStr()} 08:15`),
-    item("lukas", "project", "ntProjectHot", { name: "Lukas Weber", pct: 83, project: "Berlin Expo Build" }, `${prev[3]} 15:00`, true),
+    item("lukas", "project", "ntProjectHot", { name: PERSONAS.lukas.name, pct: 83, project: "Berlin Expo Build" }, `${prev[3]} 15:00`, true),
   ]
 }
 

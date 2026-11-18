@@ -121,3 +121,25 @@ if (oliverOrg) Object.assign(PERSONAS.oliver, {
   label: `${oliverOrg.name} · Manager`, role: oliverOrg.job, country: "US",
 })
 APPROVERS.oliver = PERSONAS.oliver.name
+
+/* ---------- More real hourly employees (Spiro UAT, hyperfind "Spiro Non-Union") ----------
+   Zofia is 000122569 (Spiro test employee, real timecard spans). Lukas is 000095084 (real time off; UAT has no timecard spans
+   for him, so his kiosk projects stay sample). Both are US employees in UKG, so they use the US time-off subtypes. */
+export const ZOFIA_PN = "000122569", LUKAS_PN = "000095084"
+function realHourly(id: PersonaId, pn: string, kind: string) {
+  const o = ORG.find(p => p.pn === pn)
+  if (!o) return
+  Object.assign(PERSONAS[id], {
+    pn, name: o.name, short: o.name.split(" ")[0], initials: o.name.split(" ").map(w => w[0]).join(""),
+    label: `${o.name} · US · Hourly (${kind})`, role: o.job, country: "US", lang: "en",
+  })
+  LABOR.byPersona[id].location = `US/SPR/${o.site}/${o.job}`
+}
+realHourly("lukas", LUKAS_PN, "kiosk")
+realHourly("zofia", ZOFIA_PN, "grid")
+const zofiaCodes = [...new Set(ORG_ENTRIES.filter(e => e.pn === ZOFIA_PN && e.project).map(e => e.project))]
+zofiaCodes.forEach(code => {
+  const subs = [...new Set(ORG_ENTRIES.filter(e => e.project === code && e.sub).map(e => e.sub))]
+  PROJECTS[code] ||= { name: `Project ${code}`, client: "UKG labor project", show: "—", umbrella: "", tasks: subs.length ? subs : ["SubJob 001"], taskReq: false, approver: "oliver", est: 0, used: 0, active: true }
+})
+if (zofiaCodes.length) PERSONAS.zofia.projects = zofiaCodes
