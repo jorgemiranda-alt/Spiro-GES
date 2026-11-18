@@ -3,7 +3,7 @@ import type { Draft } from "immer"
 import { nowTs } from "@/lib/dates"
 import type { DemoState, InboxItem, NotifyChannels, NotifyKind } from "@/store/types"
 
-export const NOTIFY_KINDS: NotifyKind[] = ["timeoff", "project"]
+export const NOTIFY_KINDS: NotifyKind[] = ["timeoff", "project", "punch"]
 const DEFAULT: NotifyChannels = { app: true, email: false }
 export const INBOX_LIMIT = 50
 

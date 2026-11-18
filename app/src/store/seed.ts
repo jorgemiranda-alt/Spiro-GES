@@ -1,9 +1,10 @@
-import { LABOR } from "@/data/reference-data"
-import { timeOffSeed } from "@/data/time-off"
+import { AVA_PN, LABOR, PERSONAS, PROJECTS } from "@/data/reference-data"
+import { ODOO_PROJECTS, ORG_ENTRIES } from "@/data/org.generated"
+import { timeOffSeed, ukgRequests } from "@/data/time-off"
 import { periodDays, periodKey, todayStr } from "@/lib/dates"
-import type { Approval, DemoState, GridRow, InboxItem, Punch, PunchType } from "./types"
+import type { Approval, DemoState, GridRow, InboxItem, MissedPunchRequest, Punch, PunchType } from "./types"
 
-export const STORE_KEY = "spiro-demo-react-v2"
+export const STORE_KEY = "spiro-demo-react-v4"
 
 const rid = (p: string) => p + Math.random().toString(36).slice(2, 9)
 
@@ -17,7 +18,7 @@ function seedDay(date: string, pattern: Step[]): Punch[] {
 
 export function seed(): DemoState {
   const st: DemoState = {
-    v: 4, seedWeek: periodKey(0), persona: "ava", lang: "en", view: "punch", period: 0, seq: 1000,
+    v: 4, seedWeek: periodKey(0), persona: "maya", lang: "en", view: "punch", period: 0, seq: 1000,
     settings: { simDuplicatePunchError: false, tags: false, hideViewAs: false, layout: "classic" },
     punches: { ava: [], lukas: [] }, comments: { ava: {}, lukas: {} }, tcAppr: {}, hidden: {},
     grid: { zofia: {}, maya: {} }, approvals: [], txns: [], audit: [],
@@ -26,17 +27,8 @@ export function seed(): DemoState {
   }
   const prev = periodDays(-1), cur = periodDays(0), today = todayStr()
 
-  // Ava: the previous week tells the exception story.
-  const A = st.punches.ava
-  A.push(...seedDay(prev[0], [["07:58", "IN", "PRJ-4821", "Client delivery"], ["12:00", "BRK_S"], ["12:30", "BRK_E"], ["13:30", "XFER", "PRJ-4908", "Production support"], ["17:00", "OUT"]]))
-  A.push(...seedDay(prev[1], [["08:12", "IN", "PRJ-4821", "Booth install"], ["12:00", "BRK_S"], ["12:30", "BRK_E"], ["17:15", "OUT"]]))
-  A.push(...seedDay(prev[2], [["07:55", "IN", "PRJ-4908", "Graphics"], ["12:00", "BRK_S"], ["12:20", "BRK_E"], ["16:45", "OUT"]]))
-  A.push(...seedDay(prev[3], [["08:00", "IN", "PRJ-4821", "Client delivery"], ["12:00", "BRK_S"], ["12:30", "BRK_E"], ["13:00", "XFER", "OTHER", "Ops Support - Admin › Admin Support"]]))
-  A.push(...seedDay(prev[4], [["08:00", "IN", "PRJ-4821", "Client delivery"], ["12:00", "BRK_S"], ["12:30", "BRK_E"], ["16:00", "OUT"]]))
-  st.comments.ava[prev[1]] = "Client install ran late at the venue."
-  cur.slice(0, 5).forEach(d => {
-    if (d < today) A.push(...seedDay(d, [["07:57", "IN", "PRJ-4821", "Client delivery"], ["12:00", "BRK_S"], ["12:30", "BRK_E"], ["14:00", "XFER", "PRJ-4908", "Production support"], ["17:02", "OUT"]]))
-  })
+  // Ava: her real UKG spans (Spiro UAT, Jun–Aug 2026), moved onto the demo's previous and current week by weekday order.
+  st.punches.ava = realPunches(prev, cur.filter(d => d < today))
 
   // Lukas: warehouse transfers.
   const L = st.punches.lukas
@@ -60,8 +52,10 @@ export function seed(): DemoState {
   })
   st.grid.zofia[periodKey(-1)] = { rows: [row("PL-8804", "Detailing", [6, 6, 6, 6, 6], "Approved"), row("PL-8650", "Install", [2, 2, 1.5, 2, ""], "Approved"), row("PL-8810", "Supplier calls", ["", "", 0.5, "", 2], "Approved")] }
   st.grid.zofia[periodKey(0)] = { rows: [row("PL-8804", "Detailing", [7.5, 8]), row("OTHER", "General Admin › Email And Data Entry", [0.5, ""])] }
-  st.grid.maya[periodKey(-1)] = { rows: [row("PRJ-5310", "Concept development", [4, 5, 4, 3, 4], "Recorded"), row("PRJ-5266", "Client workshop", [2.5, 2, 3, 3, 2], "Recorded"), row("OTHER", "Meetings › Department", [1.5, 1, 1, 2, 2], "Recorded")] }
-  st.grid.maya[periodKey(0)] = { rows: [row("PRJ-5310", "Concept development", [4, 5]), row("PRJ-5266", "Client workshop", [2.5, 1]), row("OTHER", "Meetings › Department", [1.5, 2])] }
+  // Maya: real Odoo projects and service lines (UAT); hours are sample, UAT has no salaried hours yet.
+  const O = ODOO_PROJECTS // Emily's real Odoo projects
+  st.grid.maya[periodKey(-1)] = { rows: [row(O[0].code, O[0].tasks[0], [4, 5, 4, 3, 4], "Recorded"), row(O[1].code, O[1].tasks[0], [2.5, 2, 3, 3, 2], "Recorded"), row("OTHER", "Meetings › Department", [1.5, 1, 1, 2, 2], "Recorded")] }
+  st.grid.maya[periodKey(0)] = { rows: [row(O[0].code, O[0].tasks[0], [4]), row(O[1].code, O[1].tasks[0], [2.5]), row("OTHER", "Meetings › Department", [1.5])] }
 
   // Approval queue for other employees.
   const ap = (emp: string, empName: string, off: number, proj: string, task: string, days: number[], status: Approval["status"] = "Pending"): Approval => ({
@@ -73,10 +67,52 @@ export function seed(): DemoState {
   st.approvals.push(ap("jan", "Jan Nowak", -1, "PL-8804", "Install", [8, 8, 7.5, 8, 6.5, 0, 0]))
   st.approvals.push(ap("jan", "Jan Nowak", -1, "PL-8810", "Supplier calls", [0, 2, 0, 2, 0, 0, 0], "Approved"))
   st.audit.push({ ts: `${prev[4]} 18:05`, who: "System", emp: "ava", what: "Nightly calculated totals pulled from UKG", detail: "POST /v1/timekeeping/timecard_metrics/multi_read", reason: "" })
+  seedMissedPunches(st)
   return st
 }
 
+/** Real timecard spans for Ava, stored as local wall-clock time (the "Z" suffix is not a real UTC offset) and replayed on the demo days. */
+function realPunches(prev: string[], cur: string[]): Punch[] {
+  const pad = (n: number) => String(n).padStart(2, "0")
+  const local = (iso: string) => { const d = new Date(iso); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` }
+  const byDay = new Map<string, typeof ORG_ENTRIES>()
+  ORG_ENTRIES.filter(e => e.pn === AVA_PN && e.start).forEach(e => byDay.set(e.day, [...(byDay.get(e.day) || []), e]))
+  const days = [...byDay.keys()].sort()
+  const target = [...prev.slice(0, 5), ...cur.slice(0, 5)]
+  const src = days.slice(-target.length)
+  const out: Punch[] = []
+  target.forEach((date, i) => {
+    const spans = (byDay.get(src[i - (target.length - src.length)]) || []).sort((a, b) => a.start.localeCompare(b.start))
+    spans.forEach((e, j) => {
+      const contiguous = j > 0 && spans[j - 1].end === e.start
+      out.push(...seedDay(date, [[local(e.start), contiguous ? "XFER" : "IN", e.project || undefined, e.sub || undefined]]))
+      if (!spans[j + 1] || spans[j + 1].start !== e.end) out.push(...seedDay(date, [[local(e.end), "OUT"]]))
+    })
+  })
+  return out
+}
+
 /** A few recent notifications so each persona's inbox is not empty on first open. */
+/** Two of Oliver's reports waiting on him, plus one decided request, with the punches around them for context.
+    Ava's own gap (previous Thursday, no out punch) is left open so the request can be demoed from her timecard. */
+export function seedMissedPunches(st: DemoState) {
+  const prev = periodDays(-1), cur = periodDays(0), today = todayStr()
+  const past = [...prev, ...cur].filter(d => d < today && ![0, 6].includes(new Date(d + "T12:00").getDay()))
+  const [d1, d2, d3] = [past[past.length - 1], past[past.length - 2], past[past.length - 4]]
+  st.punches.priya = seedDay(d1, [["12:00", "BRK_S", "PRJ-4821", "Booth install"], ["12:30", "BRK_E"], ["17:04", "OUT"]])
+  st.punches.marcus = [
+    ...seedDay(d2, [["07:52", "IN", "PRJ-4908", "Graphics"], ["11:58", "BRK_S"], ["12:31", "BRK_E"]]),
+    ...seedDay(d3, [["08:03", "IN", "PRJ-4821", "Client delivery"], ["12:00", "BRK_S"], ["12:30", "BRK_E"], ["16:30", "OUT"]]),
+  ]
+  const req = (id: string, emp: string, date: string, time: string, type: PunchType, reason: string, note: string, created: string, extra: Partial<MissedPunchRequest> = {}): MissedPunchRequest =>
+    ({ id, emp, manager: "oliver", date, time, type, reason, note, status: "Submitted", created, ...extra })
+  st.missedPunches = [
+    req("MP-2041", "priya", d1, "07:58", "IN", "Device or network issue", "The kiosk at the venue was offline when I arrived.", `${d1} 17:10`),
+    req("MP-2039", "marcus", d2, "16:45", "OUT", "Forgot to punch", "", `${d2} 18:02`),
+    req("MP-2032", "marcus", d3, "12:00", "BRK_S", "Forgot to punch", "Lunch 12:00–12:30.", `${d3} 16:40`, { status: "Approved", decidedAt: `${d3} 17:15` }),
+  ]
+}
+
 export function seedInbox(): InboxItem[] {
   const prev = periodDays(-1)
   const item = (emp: string, kind: InboxItem["kind"], key: string, vars: InboxItem["vars"], at: string, read = false): InboxItem =>
@@ -84,7 +120,7 @@ export function seedInbox(): InboxItem[] {
   return [
     item("ava", "project", "ntProjectHot", { name: "Grace Kim", pct: 102, project: "Global Brand Activation" }, `${todayStr()} 08:15`),
     item("ava", "timeoff", "ntTimeOffApproved", { type: "sick", start: prev[1], end: prev[1] }, `${prev[2]} 09:40`, true),
-    item("maya", "project", "ntProjectHot", { name: "Maya Chen", pct: 74, project: "Retail Experience Refresh" }, `${todayStr()} 07:50`),
+    item("maya", "project", "ntProjectHot", { name: PERSONAS.maya.name, pct: 74, project: PROJECTS[ODOO_PROJECTS[0].code].name }, `${todayStr()} 07:50`),
     item("zofia", "project", "ntProjectHot", { name: "Zofia Kowalska", pct: 87, project: "Warsaw Retail Event" }, `${prev[4]} 16:10`),
     item("oliver", "project", "ntProjectHot", { name: "Priya Shah", pct: 91, project: "Global Brand Activation" }, `${todayStr()} 08:15`),
     item("lukas", "project", "ntProjectHot", { name: "Lukas Weber", pct: 83, project: "Berlin Expo Build" }, `${prev[3]} 15:00`, true),
@@ -97,7 +133,13 @@ export function load(): DemoState {
     const raw = localStorage.getItem(STORE_KEY)
     if (raw) {
       const s = JSON.parse(raw) as DemoState
-      if (s && s.v === 4 && s.seedWeek === periodKey(0)) { s.inbox ||= seedInbox(); return s }
+      if (s && s.v === 4 && s.seedWeek === periodKey(0)) {
+        s.inbox ||= seedInbox()
+        if (!s.missedPunches) seedMissedPunches(s)
+        // Saved before the UKG leave snapshot was added: add the team's real leave once.
+        if (!s.timeOff.requests.some(r => r.id.startsWith("UKG-"))) s.timeOff.requests.push(...ukgRequests())
+        return s
+      }
     }
   } catch {
     /* Private mode or corrupt data: fall back to a fresh seed. */

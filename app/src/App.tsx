@@ -17,6 +17,8 @@ const views: Record<ViewId, React.LazyExoticComponent<() => React.ReactElement>>
   journeys: lazy(() => import("@/features/journeys/journeys-view")),
   timeoff: lazy(() => import("@/features/time-off/time-off-view")),
   projects: lazy(() => import("@/features/projects/projects-view")),
+  approvals: lazy(() => import("@/features/missed-punch/approvals-view")),
+  team: lazy(() => import("@/features/team/team-view")),
 }
 
 function ViewFallback() {

@@ -1,7 +1,7 @@
 /* Time Off actions, ported from toAction and its helpers in public/js/time-off.js. */
 import { toast } from "sonner"
 import { notifyPerson } from "@/lib/notifications"
-import { TO_SAMPLE } from "@/data/time-off"
+import { balancesFor, TO_SAMPLE } from "@/data/time-off"
 import { nowTs, todayStr } from "@/lib/dates"
 import { toText } from "@/lib/i18n"
 import { useDemo } from "@/store/store"
@@ -151,7 +151,7 @@ export function reviewDraft() {
     return
   }
   const draft = u.draft.duration !== "Full Day" ? { ...u.draft, end: u.draft.start } : u.draft
-  const balance = useTimeOffScenarios.getState().balanceUnavailable ? null : { ...TO_SAMPLE.balances[draft.type], at: nowTs() }
+  const balance = useTimeOffScenarios.getState().balanceUnavailable ? null : { ...balancesFor(persona)[draft.type], at: nowTs() }
   patch({ draft, errors: {}, balance, screen: "review" })
   scrollTop()
   focusSoon("to-screen-title")

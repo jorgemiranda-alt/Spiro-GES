@@ -18,6 +18,8 @@ interface Store {
   busy: string[]
   mutate: (fn: Recipe) => void
   setPersona: (p: PersonaId) => void
+  /** Manager opens a direct report's hours; null returns to the manager's own view. */
+  actAs: (emp: PersonaId | null) => void
   setLang: (lang: string) => void
   go: (view: ViewId) => void
   setPeriod: (off: number) => void
@@ -102,7 +104,8 @@ export const useDemo = create<Store>((set, get) => {
     const seedWeek = s0.seedWeek
     const commit = () => mutate(s => {
       s.punches[emp] ||= []
-      s.punches[emp].push(p)
+      // A copy: immer freezes what it stores, and p.sync is set after this commit.
+      s.punches[emp].push({ ...p })
       s.audit.unshift({
         ts: p.t, who: PERSONAS[emp as PersonaId].name, emp,
         what: `${label}${proj ? ` · ${proj}${task ? ` / ${task}` : ""}` : ""}`,
@@ -123,9 +126,18 @@ export const useDemo = create<Store>((set, get) => {
     mutate,
 
     setPersona: p => mutate(s => {
+      s.actingAs = null
       s.persona = p
       s.period = 0
       s.view = PERSONAS[p].land
+    }),
+    actAs: emp => mutate(s => {
+      const mgr = s.actingAs || s.persona
+      s.actingAs = emp ? mgr : null
+      s.persona = emp || mgr
+      s.period = 0
+      // Salaried reports log time in Project hours; hourly reports on the timecard.
+      s.view = emp && PERSONAS[emp].views.includes("grid") ? "grid" : "timecard"
     }),
     setLang: lang => mutate(s => { s.lang = lang }),
     go: view => mutate(s => { s.view = view }),
@@ -327,7 +339,7 @@ export const useDemo = create<Store>((set, get) => {
         })
         if (n) {
           week.savedAt = new Date().toLocaleTimeString(locale(x.lang), { hour: "2-digit", minute: "2-digit" })
-          x.audit.unshift({ ts: nowTs(), who: PERSONAS[emp].name, emp, what: `${isSal ? "Recorded" : "Submitted"} ${n} project row(s)`, detail: fmtRange(x.period, x.lang), reason: "" })
+          x.audit.unshift({ ts: nowTs(), who: PERSONAS[x.actingAs || emp].name, emp, what: `${isSal ? "Recorded" : "Submitted"} ${n} project row(s)${x.actingAs ? ` for ${PERSONAS[emp].name} (manager edit)` : ""}`, detail: fmtRange(x.period, x.lang), reason: "" })
         }
       })
       if (!n) return { ok: true, message: "Nothing to save. Enter hours first." }

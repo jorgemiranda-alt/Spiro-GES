@@ -1,10 +1,10 @@
 import { useState } from "react"
-import { CalendarDays, CalendarPlus, ChevronRight, Info, Users, type LucideIcon } from "lucide-react"
+import { CalendarDays, CalendarPlus, ChevronRight, ClockAlert, Info, Users, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { VIEW_ICONS } from "@/components/app/common"
 import { StatusPill, type Tone } from "@/components/app/status"
 import { PERSONAS, PROJECTS, type ViewId } from "@/data/reference-data"
-import { TO_SAMPLE } from "@/data/time-off"
+import { balancesFor, TO_SAMPLE } from "@/data/time-off"
 import { locale, parseYmd, todayStr, ymd } from "@/lib/dates"
 import { assigned, burn } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
@@ -14,6 +14,7 @@ import { useTimeOffIntent } from "@/features/time-off/time-off-intent"
 import { fmtDateRange, personName, typeLabel } from "@/features/time-off/time-off-model"
 import { StatusBadge } from "@/features/time-off/time-off-parts"
 import { BalanceBar } from "./balance-details"
+import { teamQueue as punchQueue } from "@/features/missed-punch/missed-punch-model"
 
 type BudgetState = "over" | "near" | "watch" | "within"
 // Green 1–74% of estimate, yellow 75–90%, red 91% and up (same thresholds as the project dashboard).
@@ -33,7 +34,7 @@ function Track({ pct, state, label }: { pct: number; state: BudgetState; label: 
 export default function HomeView() {
   const s = useDemo(st => st.s)
   const go = useDemo(st => st.go)
-  const { lang, t, ht, tt } = useT()
+  const { lang, t, ht, tt, at } = useT()
   const [showAll, setShowAll] = useState(false)
   const emp = s.persona, P = PERSONAS[emp]
   const manager = emp === "oliver"
@@ -43,8 +44,10 @@ export default function HomeView() {
   const rows = codes.map(code => {
     const project = PROJECTS[code], b = burn(s, code)
     return { code, project, actual: b.used, estimate: b.est, pct: b.pct, remaining: b.est - b.used }
-  }).filter(r => r.project.active && !r.project.startIn && r.estimate > 0).sort((a, b) => b.pct - a.pct || b.actual - a.actual)
-  const totalEst = rows.reduce((a, r) => a + r.estimate, 0), totalAct = rows.reduce((a, r) => a + r.actual, 0)
+  }).filter(r => r.project.active && !r.project.startIn).sort((a, b) => b.pct - a.pct || b.actual - a.actual)
+  // Projects without an Odoo estimate (e.g. UKG labor projects) still list their actual hours; totals use estimated ones only.
+  const estimated = rows.filter(r => r.estimate > 0)
+  const totalEst = estimated.reduce((a, r) => a + r.estimate, 0), totalAct = estimated.reduce((a, r) => a + r.actual, 0)
   const pct = totalEst ? Math.max(0, (totalAct / totalEst) * 100) : 0
   const visible = showAll ? rows : rows.slice(0, 4)
   const stateOf = (p: number): BudgetState => (p >= 100 ? "over" : p >= 91 ? "near" : p >= 75 ? "watch" : "within")
@@ -58,7 +61,8 @@ export default function HomeView() {
 
   const entry: ViewId = P.views.includes("punch") ? "punch" : P.views.includes("grid") ? "grid" : "kiosk"
   const actions: { key: string; icon: LucideIcon; label: string; detail?: string; primary?: boolean; onClick: () => void }[] = manager
-    ? [{ key: "team", icon: Users, label: `${t("timeoff")} · ${tt("team")}`, detail: `${teamQueue.length} ${ht("requestsWaiting")}`, primary: true, onClick: () => openTimeOff({ scope: "team", filter: "Submitted" }) }]
+    ? [{ key: "team", icon: Users, label: `${t("timeoff")} · ${tt("team")}`, detail: `${teamQueue.length} ${ht("requestsWaiting")}`, primary: true, onClick: () => openTimeOff({ scope: "team", filter: "Submitted" }) },
+        { key: "approvals", icon: ClockAlert, label: at("ntKindPunch"), detail: at("mpWaitingN", { n: punchQueue(s).length }), onClick: () => go("approvals") }]
     : [
         { key: entry, icon: VIEW_ICONS[entry], label: t(entry), primary: true, onClick: () => go(entry) },
         { key: "request", icon: CalendarPlus, label: tt("new"), onClick: () => openTimeOff({ startRequest: true }) },
@@ -66,7 +70,7 @@ export default function HomeView() {
       ]
 
   const eligible = new Set(TO_SAMPLE.employees[emp]?.types || [])
-  const balances = Object.entries(TO_SAMPLE.balances).filter(([type]) => eligible.has(type))
+  const balances = Object.entries(balancesFor(emp)).filter(([type]) => eligible.has(type))
   const now = parseYmd(todayStr())
   const periodStart = new Date(now.getFullYear(), now.getMonth(), 1), periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
   const fmtLong = (d: Date) => d.toLocaleDateString(locale(lang), { month: "short", day: "numeric", year: "numeric" })
@@ -82,7 +86,7 @@ export default function HomeView() {
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section aria-labelledby="home-budget" className="rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
+        <section aria-labelledby="home-budget" className="self-start rounded-3xl border bg-card p-5 shadow-soft sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 id="home-budget" className="text-lg font-semibold">{ht("budgetTitle")}</h2>
@@ -93,6 +97,7 @@ export default function HomeView() {
 
           {rows.length ? (
             <>
+              {estimated.length > 0 && <>
               <div className="mt-5 flex flex-wrap items-end gap-x-8 gap-y-3">
                 <div><div className="text-xs text-muted-foreground">{ht("actualTotal")}</div><div className="text-3xl font-semibold tabular-nums">{fmt(totalAct)}<span className="text-base text-muted-foreground"> h</span></div></div>
                 <div><div className="text-xs text-muted-foreground">{ht("estimateTotal")}</div><div className="text-3xl font-semibold text-muted-foreground tabular-nums">{fmt(totalEst)}<span className="text-base"> h</span></div></div>
@@ -103,11 +108,24 @@ export default function HomeView() {
                 <span>{ht("actualShare")} <b className="text-foreground tabular-nums">{Math.round(pct)}%</b></span>
                 <span>{ht("thresholdGuide")}</span>
               </div>
+              </>}
 
               <h3 className="mt-6 mb-1 text-sm font-semibold">{ht("hoursByProject")}</h3>
               <ul className="divide-y">
                 {visible.map(r => {
                   const st = stateOf(r.pct)
+                  if (!r.estimate) return (
+                    <li key={r.code} className="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">{r.project.name} <span className="text-sm font-normal text-muted-foreground tabular-nums">{r.code}</span></div>
+                        <div className="truncate text-sm text-muted-foreground">{r.project.client}</div>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 text-sm">
+                        <span className="tabular-nums"><b>{fmt(r.actual)}</b> h {ht("actualShort").toLowerCase()}</span>
+                        <StatusPill tone="neutral">{ht("noEstimate")}</StatusPill>
+                      </div>
+                    </li>
+                  )
                   const remaining = r.remaining >= 0 ? `${fmt(r.remaining)} ${ht("hoursShort")}` : `${fmt(Math.abs(r.remaining))} ${ht("hoursOver")}`
                   return (
                     <li key={r.code} className="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">

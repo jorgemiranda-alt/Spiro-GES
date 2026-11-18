@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { TO_DURATION, TO_STATUSES } from "@/data/time-off"
-import { fmtClock } from "@/lib/dates"
+import { balancesFor, TO_DURATION, TO_STATUSES } from "@/data/time-off"
+import { fmtClock, locale } from "@/lib/dates"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
@@ -19,7 +19,7 @@ import {
 } from "./time-off-actions"
 import {
   accessible, eligibleTypes, filtered, fmtDate, fmtDateRange, fmtWhen, isManager, managerName, personName, quantity,
-  teamQueue, typeLabel, useTimeOffUI, validDate, visibleIn,
+  requestHours, teamQueue, typeLabel, useTimeOffUI, validDate, visibleIn,
 } from "./time-off-model"
 import { TimeOffMonth } from "./time-off-month"
 import { StatusBadge } from "./time-off-parts"
@@ -372,6 +372,9 @@ function Detail({ r, dialog = false }: { r: TimeOffRequest | undefined; dialog?:
   }
   const mine = r.emp === persona
   const manager = isManager(persona) && r.manager === persona && !mine
+  // The requester and managers see the balance (DEC-028); colleagues don't.
+  const bal = (mine || isManager(persona)) ? balancesFor(r.emp)[r.type] : undefined
+  const hrs = (n: number) => `${n.toLocaleString(locale(lang))} ${tt(bal?.unit || "hours").toLowerCase()}`
   return (
     <aside
       id="to-request-detail"
@@ -401,6 +404,12 @@ function Detail({ r, dialog = false }: { r: TimeOffRequest | undefined; dialog?:
       <dl className="divide-y rounded-xl border">
         {manager && <DetailFact label={tt("employee")}>{personName(r.emp)}</DetailFact>}
         <DetailFact label={tt("manager")}>{managerName(r.manager)}</DetailFact>
+        {bal && <DetailFact label={tt("balanceLeft")}><span className="tabular-nums">{hrs(bal.amount)}</span></DetailFact>}
+        {bal && r.status === "Submitted" && (
+          <DetailFact label={tt("afterRequest")}>
+            <span className={cn("tabular-nums", bal.amount < requestHours(r) && "text-destructive")}>{hrs(bal.amount - requestHours(r))}</span>
+          </DetailFact>
+        )}
         {r.status === "Submitted" && r.autoApproval && (
           <DetailFact label={<>{tt("autoDate")} <JourneyTags ids="TO-06" /></>}>{fmtWhen(r.autoApproval.at, lang)}</DetailFact>
         )}
@@ -490,6 +499,19 @@ function DecisionDialog() {
             {action !== "cancel" && <b className="block">{personName(r.emp)}</b>}
             <span className={cn(action === "cancel" && "font-semibold")}>{typeLabel(lang, r.type)}</span> · {fmtDateRange(r, lang)}
           </p>
+          {action !== "cancel" && balancesFor(r.emp)[r.type] && (() => {
+            const bal = balancesFor(r.emp)[r.type]
+            const hrs = (n: number) => `${n.toLocaleString(locale(lang))} ${tt(bal.unit).toLowerCase()}`
+            const after = bal.amount - requestHours(r)
+            return (
+              <dl className="divide-y rounded-xl border">
+                <DetailFact label={tt("balanceLeft")}><span className="tabular-nums">{hrs(bal.amount)}</span></DetailFact>
+                {r.status === "Submitted" && (
+                  <DetailFact label={tt("afterRequest")}><span className={cn("tabular-nums", after < 0 && "text-destructive")}>{hrs(after)}</span></DetailFact>
+                )}
+              </dl>
+            )
+          })()}
           {action === "refuse" && (
             <div className="space-y-1.5">
               <label htmlFor="to-reason" className="block text-sm font-medium">{tt("reason")}</label>

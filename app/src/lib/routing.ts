@@ -4,11 +4,14 @@ import { PERSONAS, type PersonaId, type ViewId } from "@/data/reference-data"
 import { useDemo } from "@/store/store"
 import type { TimecardLayout } from "@/store/types"
 
-export const ALL_VIEWS: ViewId[] = ["home", "punch", "timecard", "grid", "kiosk", "journeys", "timeoff", "projects"]
-const DEFAULT_PERSONA: Partial<Record<ViewId, PersonaId>> = { punch: "ava", timecard: "ava", grid: "zofia", kiosk: "lukas" }
+export const ALL_VIEWS: ViewId[] = ["home", "punch", "timecard", "grid", "kiosk", "journeys", "timeoff", "projects", "approvals", "team"]
+const DEFAULT_PERSONA: Partial<Record<ViewId, PersonaId>> = { punch: "ava", timecard: "ava", grid: "zofia", kiosk: "lukas", approvals: "oliver" }
 
 /** Views a persona can open: their own, plus the project dashboard, Time Off and the journey register. */
-export const personaViews = (p: PersonaId): ViewId[] => [...new Set<ViewId>([...PERSONAS[p].views, "projects", "timeoff", "journeys"])]
+export const personaViews = (p: PersonaId): ViewId[] =>
+  // A manager working for an employee gets one hours screen: Project hours for salaried, the timecard for hourly.
+  useDemo.getState().s.actingAs && useDemo.getState().s.actingAs !== p ? [PERSONAS[p].views.includes("grid") ? "grid" : "timecard"]
+    : [...new Set<ViewId>([...PERSONAS[p].views, "projects", "timeoff", "journeys"])]
 
 function parse(hash: string) {
   const fragment = hash.replace(/^#/, "").replace(/^\/+/, "")
@@ -31,7 +34,7 @@ function applyHash() {
   const requested = persona && PERSONAS[persona] ? persona : st.s.persona
   const nextPersona = personaViews(requested).includes(route) ? requested : DEFAULT_PERSONA[route] || "ava"
   // A shared link can pin the timecard layout, e.g. #/timecard?persona=ava&layout=modern.
-  st.mutate(s => { s.persona = nextPersona; s.view = route; if (layout) s.settings.layout = layout })
+  st.mutate(s => { if (s.actingAs === nextPersona) s.actingAs = null; s.persona = nextPersona; s.view = route; if (layout) s.settings.layout = layout })
   return true
 }
 

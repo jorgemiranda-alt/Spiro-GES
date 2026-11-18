@@ -4,10 +4,10 @@ export interface Project {
   approver: string; est: number; used: number; active: boolean; nonBill?: boolean; startIn?: number;
 }
 export type PersonaId = "ava" | "lukas" | "zofia" | "maya" | "oliver";
-export type ViewId = "home" | "punch" | "timecard" | "grid" | "kiosk" | "journeys" | "timeoff" | "projects";
+export type ViewId = "home" | "punch" | "timecard" | "grid" | "kiosk" | "journeys" | "timeoff" | "projects" | "approvals" | "team";
 export interface Persona {
   name: string; short: string; initials: string; label: string; role: string; country: string;
-  type: "hourly" | "salary" | "approver"; lang: string; projects: string[]; badge?: string;
+  type: "hourly" | "salary" | "approver"; lang: string; projects: string[]; badge?: string; /** UKG person number in the real UAT org extract */ pn?: string;
   sched: { start: string; end: string; brk: number; days: number[] } | null;
   views: ViewId[]; land: ViewId; ot: boolean;
 }
@@ -56,7 +56,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
  lukas:{name:"Lukas Weber",short:"Lukas",initials:"LW",label:"Lukas Weber · DE · Warehouse (kiosk)",role:"Warehouse Production Specialist",country:"DE",type:"hourly",lang:"de",projects:["BER-1102","MUC-2077","MUC-1999"],badge:"40-2231",sched:{start:"07:00",end:"15:30",brk:30,days:[1,2,3,4,5]},views:["home","kiosk","timecard"],land:"kiosk",ot:false},
  zofia:{name:"Zofia Kowalska",short:"Zofia",initials:"ZK",label:"Zofia Kowalska · PL · Hourly (grid)",role:"Production Coordinator",country:"PL",type:"hourly",lang:"pl",projects:["PL-8804","PL-8810","PL-8650","PL-8920","PL-8933"],sched:{start:"08:00",end:"16:00",brk:30,days:[1,2,3,4,5]},views:["home","grid"],land:"grid",ot:false},
  maya:{name:"Maya Chen",short:"Maya",initials:"MC",label:"Maya Chen · UK · Salaried",role:"Senior Creative Director",country:"UK",type:"salary",lang:"en",projects:["PRJ-5310","PRJ-5266","PRJ-5400","PRJ-5412"],sched:null,views:["home","grid"],land:"grid",ot:false},
- oliver:{name:"Oliver Grant",short:"Oliver",initials:"OG",label:"Oliver Grant · Manager",role:"Manager",country:"UK",type:"approver",lang:"en",projects:[],sched:null,views:["home"],land:"home",ot:false}
+ oliver:{name:"Oliver Grant",short:"Oliver",initials:"OG",label:"Oliver Grant · Manager",role:"Manager",country:"UK",type:"approver",lang:"en",projects:[],pn:"000095036",sched:null,views:["home","team","approvals","timecard"],land:"home",ot:false}
 };
 export const REASONS = ["Forgot to punch","Wrong time recorded","Wrong project","Device or network issue","Approved by manager"];
 
@@ -82,3 +82,42 @@ export const LABOR: { opts: { proj: LaborProject[]; tc: string[]; func: string[]
  }
 };
 export const laborTaskName = (value: string | null | undefined) => String(value||"").replace(/^LC-TASK-\d+\s*·\s*/,"");
+
+/* ---------- Real employee (Spiro UAT): Ava is UKG person 004015744 ---------- */
+import { ORG, ORG_ENTRIES } from "./org.generated"
+/* Real names live only in a git-ignored local file (data/org.names.local.json); the public build keeps generated names. */
+const localNames = Object.values(import.meta.glob<Record<string, string>>("./org.names.local.json", { eager: true, import: "default" }))[0] || {}
+ORG.forEach(p => { if (localNames[p.pn]) p.name = localNames[p.pn] })
+export const AVA_PN = "004015744"
+const avaOrg = ORG.find(p => p.pn === AVA_PN)
+
+const avaCodes = [...new Set(ORG_ENTRIES.filter(e => e.pn === AVA_PN && e.project).map(e => e.project))]
+avaCodes.forEach(code => {
+  const subs = [...new Set(ORG_ENTRIES.filter(e => e.project === code && e.sub).map(e => e.sub))]
+  PROJECTS[code] = { name: `Project ${code}`, client: "UKG labor project", show: "—", umbrella: "", tasks: subs.length ? subs : ["SubJob 001"], taskReq: false, approver: "oliver", est: 0, used: 0, active: true }
+})
+if (avaOrg) Object.assign(PERSONAS.ava, {
+  pn: AVA_PN, name: avaOrg.name, short: avaOrg.name.split(" ")[0], initials: avaOrg.name.split(" ").map(w => w[0]).join(""),
+  label: `${avaOrg.name} · US · Hourly (punch)`, role: avaOrg.job, projects: avaCodes,
+})
+
+/* ---------- Real salaried employee (Spiro UAT): Maya is UKG person 004017719, projects from Odoo ---------- */
+import { ODOO_PROJECTS } from "./org.generated"
+export const MAYA_PN = "004017719"
+// ponytail: sample estimate/actual hours (UAT has no estimates and no salaried UKG time for Emily); replace with the real Odoo estimate and UKG actuals once integrated.
+const ODOO_SAMPLE: [number, number][] = [[120, 64], [200, 188], [80, 12], [160, 172]]
+ODOO_PROJECTS.forEach((o, i) => {
+  const [est, used] = ODOO_SAMPLE[i % ODOO_SAMPLE.length]
+  PROJECTS[o.code] = { name: o.event, client: "Odoo · Put to Work", show: `${o.start} – ${o.end}`, umbrella: "", tasks: o.tasks, taskReq: true, approver: "oliver", est, used, active: true }
+})
+const mayaOrg = ORG.find(p => p.pn === MAYA_PN)
+if (mayaOrg) Object.assign(PERSONAS.maya, {
+  pn: MAYA_PN, name: mayaOrg.name, short: mayaOrg.name.split(" ")[0], initials: mayaOrg.name.split(" ").map(w => w[0]).join(""),
+  label: `${mayaOrg.name} · US · Salaried`, role: mayaOrg.job, country: "US", projects: ODOO_PROJECTS.map(o => o.code),
+})
+const oliverOrg = ORG.find(p => p.pn === PERSONAS.oliver.pn)
+if (oliverOrg) Object.assign(PERSONAS.oliver, {
+  name: oliverOrg.name, short: oliverOrg.name.split(" ")[0], initials: oliverOrg.name.split(" ").map(w => w[0]).join(""),
+  label: `${oliverOrg.name} · Manager`, role: oliverOrg.job, country: "US",
+})
+APPROVERS.oliver = PERSONAS.oliver.name

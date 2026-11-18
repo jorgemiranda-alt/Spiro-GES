@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Bell, CalendarDays, Ellipsis, FolderKanban, Mail } from "lucide-react"
+import { Bell, CalendarDays, ClockAlert, Ellipsis, FolderKanban, Mail } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PERSONAS, type PersonaId } from "@/data/reference-data"
-import { locale, todayStr } from "@/lib/dates"
+import { fmtClock, fmtDay, locale, todayStr } from "@/lib/dates"
 import { useT } from "@/lib/i18n"
 import { emailFor, inboxFor, NOTIFY_KINDS, prefsFor, unreadCount } from "@/lib/notifications"
 import { cn } from "@/lib/utils"
@@ -15,13 +15,22 @@ import { useDemo } from "@/store/store"
 import type { InboxItem, NotifyChannels } from "@/store/types"
 import { useUI } from "@/store/ui"
 import { fmtDateRange, personName, typeLabel } from "@/features/time-off/time-off-model"
+import { PUNCH_LABEL_KEY } from "@/features/missed-punch/missed-punch-model"
+import type { PunchType } from "@/store/types"
+import type { ViewId } from "@/data/reference-data"
 import { ResponsivePanel, useIsMobile } from "./responsive-panel"
 
 /** Notification text in the current language, built from the item's key and values. */
 function useMessage() {
-  const { lang, at } = useT()
+  const { lang, at, t } = useT()
   return (n: InboxItem) => {
     const v = { ...n.vars }
+    if (n.kind === "punch") {
+      v.who = personName(String(v.who))
+      v.punch = t(PUNCH_LABEL_KEY[v.punch as PunchType])
+      v.date = fmtDay(String(v.date), lang)
+      v.time = fmtClock(String(v.time), lang)
+    }
     if (n.kind === "timeoff") {
       v.type = typeLabel(lang, String(v.type))
       v.who = personName(String(v.who))
@@ -30,6 +39,10 @@ function useMessage() {
     return at(n.key, v)
   }
 }
+
+/** Where a notification leads: managers review missed punches; employees see them on their timecard. */
+const targetOf = (n: InboxItem): ViewId =>
+  n.kind === "timeoff" ? "timeoff" : n.kind === "punch" ? (n.key === "ntPunchSubmitted" ? "approvals" : "timecard") : "projects"
 
 const toDate = (ts: string) => new Date(ts.replace(" ", "T"))
 
@@ -115,7 +128,7 @@ export function useNotificationAnnouncer() {
     toast(message(fresh), {
       description: at("ntNew"),
       icon: <Bell className="size-4" />,
-      action: { label: at("ntOpen"), onClick: () => { mutate(x => { const n = x.inbox?.find(y => y.id === fresh.id); if (n) n.read = true }); go(fresh.kind === "timeoff" ? "timeoff" : "projects") } },
+      action: { label: at("ntOpen"), onClick: () => { mutate(x => { const n = x.inbox?.find(y => y.id === fresh.id); if (n) n.read = true }); go(targetOf(fresh)) } },
     })
   }, [persona, inbox, at, message, go, mutate])
 }
@@ -137,7 +150,7 @@ function NotificationCenter({ onNavigate, className }: { onNavigate: () => void;
   const openItem = (n: InboxItem) => {
     setRead([n.id], true)
     onNavigate()
-    go(n.kind === "timeoff" ? "timeoff" : "projects")
+    go(targetOf(n))
   }
   const setPref = (kind: InboxItem["kind"], channel: keyof NotifyChannels, on: boolean) => mutate(x => {
     x.notifyPrefs ||= {}
@@ -146,7 +159,7 @@ function NotificationCenter({ onNavigate, className }: { onNavigate: () => void;
   })
 
   const row = (n: InboxItem) => {
-    const Icon = n.kind === "timeoff" ? CalendarDays : FolderKanban
+    const Icon = n.kind === "timeoff" ? CalendarDays : n.kind === "punch" ? ClockAlert : FolderKanban
     return (
       <li key={n.id} className={cn("group relative flex items-start", !n.read && "bg-primary-soft/40")}>
         <button type="button" onClick={() => openItem(n)} className="flex min-w-0 flex-1 items-start gap-3 py-3 pr-2 pl-4 text-left transition-colors hover:bg-muted/60">
@@ -210,7 +223,7 @@ function NotificationCenter({ onNavigate, className }: { onNavigate: () => void;
           </div>
           {NOTIFY_KINDS.map(kind => {
             const pref = prefsFor(s, emp, kind)
-            const label = at(kind === "timeoff" ? "ntKindTimeoff" : "ntKindProject")
+            const label = at(kind === "timeoff" ? "ntKindTimeoff" : kind === "punch" ? "ntKindPunch" : "ntKindProject")
             return (
               <div key={kind} className="grid min-h-13 grid-cols-[minmax(0,1fr)_64px_64px] items-center gap-2 border-b px-4 py-2 last:border-b-0">
                 <span className="text-sm font-medium">{label}</span>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import {
-  CalendarDays, Clock3, FolderKanban, House, LayoutGrid, Route, ScanLine, Table2, type LucideIcon,
+  CalendarDays, ClipboardCheck, Clock3, FolderKanban, House, LayoutGrid, Route, ScanLine, Table2, Users, type LucideIcon,
 } from "lucide-react"
 import type { ViewId } from "@/data/reference-data"
 import { cn } from "@/lib/utils"
@@ -8,7 +8,7 @@ import { useDemo } from "@/store/store"
 import { useUI } from "@/store/ui"
 
 export const VIEW_ICONS: Record<ViewId, LucideIcon> = {
-  home: House, punch: Clock3, timecard: Table2, grid: LayoutGrid, kiosk: ScanLine, journeys: Route, timeoff: CalendarDays, projects: FolderKanban,
+  home: House, punch: Clock3, timecard: Table2, grid: LayoutGrid, kiosk: ScanLine, journeys: Route, timeoff: CalendarDays, projects: FolderKanban, approvals: ClipboardCheck, team: Users,
 }
 
 /** Dashed journey IDs link a part of the screen to its entry in the requirements register. */
@@ -47,13 +47,13 @@ export function PageHeader({ title, description, actions, tags, className, hideD
   hideDescriptionOnMobile?: boolean
 }) {
   return (
-    <header className={cn("flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
-      <div className="min-w-0 space-y-1">
-        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight md:text-[28px]">
+    <header className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-2", className)}>
+      <div className="min-w-0 space-y-0.5">
+        <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight md:text-2xl">
           {title}
           {tags && <JourneyTags ids={tags} />}
         </h1>
-        {description && <p className={cn("max-w-[68ch] text-[15px] text-muted-foreground", hideDescriptionOnMobile && "max-sm:hidden")}>{description}</p>}
+        {description && <p className={cn("max-w-[68ch] text-sm text-muted-foreground", hideDescriptionOnMobile && "max-sm:hidden")}>{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>

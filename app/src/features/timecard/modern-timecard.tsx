@@ -281,7 +281,7 @@ export function ModernTimecard({ emp, days, locked }: { emp: string; days: Day[]
         {!punch && future && <Notice tone="neutral">This day is in the future. Time can be entered once the day starts.</Notice>}
         {locked && <Notice tone="success">This timecard is approved and read-only.</Notice>}
 
-        {punch ? <PunchDay day={day} emp={emp} /> : shown.length ? (
+        {punch ? <PunchDay day={day} emp={emp} locked={locked} /> : shown.length ? (
           <ul className="space-y-3">
             {shown.map(code => <ProjectCard key={code} emp={emp} day={day} code={code} disabled={disabled} />)}
           </ul>

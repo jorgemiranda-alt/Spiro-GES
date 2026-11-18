@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react"
-import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, Loader2 } from "lucide-react"
+import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, Loader2, Users } from "lucide-react"
 import { JourneyTags } from "@/components/app/common"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { bookingClashes } from "@/data/project-leave"
+import { PROJECTS } from "@/data/reference-data"
 import { TO_DURATION, TO_SAMPLE } from "@/data/time-off"
 import { locale, todayStr } from "@/lib/dates"
 import { useT } from "@/lib/i18n"
@@ -12,7 +14,7 @@ import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
 import { backToList, editDraft, reviewDraft, selectRequest, setDraftField, submitDraft } from "./time-off-actions"
 import { TimeOffCalendar } from "./time-off-calendar"
-import { eligibleTypes, fmtDate, fmtWhen, toType, useTimeOffUI, validDate, type TimeOffDraft } from "./time-off-model"
+import { eligibleTypes, fmtDate, fmtDateRange, fmtWhen, toType, useTimeOffUI, validDate, type TimeOffDraft } from "./time-off-model"
 import { DraftSummary, Fact, Facts, StatusBadge, Steps } from "./time-off-parts"
 
 /** Bottom action bar: sticky above the mobile tab bar, inline on desktop. */
@@ -59,6 +61,36 @@ function Field({ id, label, error, hint, children, className }: { id: string; la
       {hint && <p id={`${id}-preview`} className="text-sm text-muted-foreground">{hint}</p>}
       <p id={`${id}-error`} className="text-sm font-medium text-destructive" aria-live="polite">{error ? tt(error) : ""}</p>
     </div>
+  )
+}
+
+/** EMEA-05: colleagues on the requester's projects already off on the chosen dates (MyZone-style overlap flag). */
+function ClashNote({ start, end }: { start: string; end: string }) {
+  const { at, lang } = useT()
+  const persona = useDemo(st => st.s.persona)
+  const requests = useDemo(st => st.s.timeOff.requests)
+  const mode = useDemo(st => st.s.settings.leaveVisibility) || "leads"
+  const found = validDate(start) && validDate(end) ? bookingClashes(persona, requests, start, end) : []
+  // Requesters are project members, not leads, so names show only when everyone on the project may see them.
+  const names = mode === "project"
+  return (
+    // The live region stays mounted so screen readers announce the note when it appears.
+    <div role="status">{found.length > 0 && (
+    <div className="mt-3 rounded-xl bg-warning-soft p-3.5 text-sm text-warning">
+      <p className="flex items-center gap-2 font-semibold"><Users className="size-4 shrink-0" aria-hidden />{names ? at("clashTitle") : at("clashCount", { n: new Set(found.map(c => c.who)).size })}</p>
+      {names && (
+        <ul className="mt-2 space-y-1 text-foreground">
+          {found.map(c => (
+            <li key={c.who + c.start} className="flex flex-wrap gap-x-2">
+              <b className="font-medium">{c.member.name}</b>
+              <span className="text-warning">{fmtDateRange(c, lang)} · {at(c.status === "Approved" ? "pdAwayApproved" : "pdAwayPending")} · {c.projects.map(p => PROJECTS[p].name).join(", ")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-1.5">{at("clashHelp")}</p>
+    </div>
+    )}</div>
   )
 }
 
@@ -146,6 +178,7 @@ export function RequestForm({ draft }: { draft: TimeOffDraft }) {
             <p id="to-date-help" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               {tt(dateHelp)} <JourneyTags ids="TO-03" />
             </p>
+            <ClashNote start={draft.start} end={single ? draft.start : draft.end} />
           </div>
 
           {draft.duration === "Hours" && (

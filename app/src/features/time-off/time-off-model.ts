@@ -2,7 +2,7 @@
    Configuration, balances and requests are synthetic sample data. */
 import type { Draft } from "immer"
 import { create } from "zustand"
-import { TO_DURATION, TO_SAMPLE, type TimeOffType } from "@/data/time-off"
+import { orgName, TO_DURATION, TO_SAMPLE, type TimeOffType } from "@/data/time-off"
 import { addDays, locale, nowTs, parseYmd, todayStr, ymd } from "@/lib/dates"
 import { toText } from "@/lib/i18n"
 import { notifyPerson } from "@/lib/notifications"
@@ -82,7 +82,7 @@ export const clearedFilters = { filter: "all", typeFilter: "all", employeeFilter
 
 export const toType = (id: string): TimeOffType | undefined => TO_SAMPLE.types.find(x => x.id === id)
 export const eligibleTypes = (emp: string) => TO_SAMPLE.types.filter(t => TO_SAMPLE.employees[emp]?.types.includes(t.id))
-export const personName = (id: string) => TO_SAMPLE.employees[id]?.name || TO_SAMPLE.managers[id] || id
+export const personName = (id: string) => TO_SAMPLE.employees[id]?.name || TO_SAMPLE.managers[id] || orgName(id) || id
 export const managerName = (id: string) => TO_SAMPLE.managers[id] || id
 /** In this sample only Oliver manages employees who are demo personas. */
 export const isManager = (persona: string) => persona === "oliver"

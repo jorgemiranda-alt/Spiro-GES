@@ -1,6 +1,9 @@
-/* Time Off design prototype. Configuration, balances and requests are synthetic.
+/* Time Off design prototype. Configuration and rules are synthetic; the personas' sample requests are illustrative.
+   Balances and the team's leave are real UKG data where the Spiro UAT snapshot has them (org.generated.ts).
    Rule deadlines are returned by the sample configuration, not decided by the UI. */
 import { addDays, nowTs, ymd } from "@/lib/dates"
+import { PERSONAS, type PersonaId } from "@/data/reference-data"
+import { LEAVE_SYNCED, ORG, ORG_BALANCES, ORG_LEAVE } from "@/data/org.generated"
 import type { TimeOffRequest, TimeOffState } from "@/store/types"
 
 export const TO_DURATION: Record<string, string> = { "Full Day": "full", Hours: "hours", "First Half Day": "first", "Second Half Day": "second" }
@@ -11,7 +14,7 @@ export interface TimeOffType { id: string; label: string; durations: string[]; a
 export const TO_SAMPLE = {
   employees: {
     ava: { name: "Ava Mitchell", manager: "oliver", types: ["pto", "sick", "personal"] },
-    maya: { name: "Maya Chen", manager: "oliver", types: ["pto", "sick", "personal"] },
+    maya: { name: PERSONAS.maya.name, manager: "oliver", types: ["pto", "sick", "personal"] },
     priya: { name: "Priya Shah", manager: "oliver", types: ["pto", "personal"] },
     marcus: { name: "Marcus Lee", manager: "oliver", types: ["pto", "sick"] },
     lukas: { name: "Lukas Weber", manager: "jonas", types: ["pto", "sick"] },
@@ -88,6 +91,35 @@ export function timeOffSeed(): TimeOffState {
       // Overlaps Ava's TO-1042 so the team calendar shows several people off on the same days.
       request("TO-1038", "priya", "pto", 14, 16, "Full Day", "Approved", "", 6),
       request("TO-1039", "marcus", "pto", 13, 16, "Full Day", "Approved", "", 9),
+      ...ukgRequests(),
     ],
   }
+}
+
+const personaOf = (pn: string) => (Object.keys(PERSONAS) as PersonaId[]).find(id => PERSONAS[id].pn === pn)
+const ORG_BY = new Map(ORG.map(p => [p.pn, p]))
+/** Display name for a UKG person number from the snapshot (generated, or real from the local names file). */
+export const orgName = (pn: string) => ORG_BY.get(pn)?.name
+
+/** Leave balances for a persona or UKG person number: vacation and personal care from the UKG snapshot, the rest sample. */
+export function balancesFor(emp: string): typeof TO_SAMPLE.balances {
+  const b = ORG_BALANCES[PERSONAS[emp as PersonaId]?.pn || emp]
+  if (!b) return TO_SAMPLE.balances
+  const real = (avail: number, taken: number) => ({ amount: avail, allowance: Math.max(avail + taken, avail, 0), unit: "hours" })
+  return { ...TO_SAMPLE.balances, pto: real(b[0], b[1]), personal: real(b[2], b[3]) }
+}
+
+/** Approved and submitted vacation / personal care from the UKG snapshot, one request per UKG period.
+    Everyone in the snapshot sits under the manager persona, who sees direct and indirect reports (DEC-026). */
+export function ukgRequests(): TimeOffRequest[] {
+  const at = `${LEAVE_SYNCED}T09:00:00`
+  return ORG_LEAVE.filter(([, , , , type]) => type === "pto" || type === "personal").map(([pn, start, end, perDay, type, status]) => {
+    const emp = personaOf(pn) || pn
+    const full = perDay >= 8
+    return {
+      id: `UKG-${pn}-${start}`, emp, manager: TO_SAMPLE.employees[emp]?.manager || "oliver", type, start, end,
+      duration: full ? "Full Day" : "Hours", hours: full ? null : perDay, startTime: full ? "" : "09:00", status, note: "",
+      created: at, updated: at, history: [{ action: "Submitted", at, actor: emp }, ...(status === "Approved" ? [{ action: "Approved" as const, at, actor: "oliver", reason: "", rule: null }] : [])],
+    }
+  })
 }

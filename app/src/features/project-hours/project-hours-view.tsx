@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { Coffee, Copy, Eye, EyeOff, MoreHorizontal, Plus, Save, Send, SlidersHorizontal, X } from "lucide-react"
+import { Coffee, Copy, Eye, EyeOff, MoreHorizontal, Plus, Save, Send, SlidersHorizontal, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -15,6 +15,7 @@ import { fmtClock, fmtDay, fmtDayShort, fmtH, fmtWeekday, hm, parseYmd, periodDa
 import { assigned, gridValidate, gridWeekOf, hiddenCount, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { EmployeeSwitcher, useActingFor } from "@/components/app/employee-switcher"
 import { useDemo } from "@/store/store"
 import type { GridRow } from "@/store/types"
 import { AddRowPanel, ManageProjectsPanel } from "./panels"
@@ -110,7 +111,7 @@ function RemoveLineButton({ row, editable }: { row: GridRow; editable: boolean }
         title={`Remove ${label}`}
         onClick={() => setOpen(true)}
       >
-        <X />
+        <Trash2 />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent role="alertdialog" className="sm:max-w-md">
@@ -166,6 +167,26 @@ function AddTaskButton({ proj, lines, disabled, onOther }: { proj: string; lines
   )
 }
 
+/** "Show" switch that hides a project from the list (display preference; hours stay on the timecard). */
+function ShowSwitch({ proj, total, inline }: { proj: string; total: number; inline?: boolean }) {
+  const setHidden = useDemo(st => st.setProjectHidden)
+  const { at } = useT()
+  if (PROJECTS[proj].nonBill) return null
+  return (
+    <label className={cn("flex shrink-0 items-center font-medium", inline ? "flex-row-reverse gap-2 text-xs text-muted-foreground" : "flex-col gap-0.5 text-[11px] text-muted-foreground sm:flex-row-reverse sm:gap-2 sm:text-sm sm:text-foreground")}>
+      <span>{at("show")}</span>
+      <Switch
+        checked
+        aria-label={`${at("showOnTimecard")}: ${proj}`}
+        onCheckedChange={() => {
+          setHidden(proj, true)
+          toast(total ? `${proj} hidden from your list. Its hours stay on the timecard.` : `${proj} hidden from your timecard.`, { action: { label: "Undo", onClick: () => setHidden(proj, false) } })
+        }}
+      />
+    </label>
+  )
+}
+
 function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { rows: GridRow[]; days: string[]; editable: (r: GridRow) => boolean; v: GridValidation; onHours: RowProps["onHours"]; locked: boolean; onOther: () => void }) {
   const { lang, t, at } = useT()
   const cols = days.map((d, i) => ({ d, i }))
@@ -189,7 +210,10 @@ function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { ro
               // The project has its own line, so each task line below lines up with its own hours.
               <tr key={`${proj}-head`} data-project={proj} className="border-t outline-none">
                 <th scope="rowgroup" colSpan={cols.length + 2} className="sticky left-0 bg-card px-4 pt-3 pb-1 text-left font-semibold">
-                  {proj === OTHER_TIME ? PROJECTS[proj].name : <>{proj} <span className="font-normal text-muted-foreground">{PROJECTS[proj].name}</span></>}<BillTag proj={proj} />
+                  <div className="flex items-center justify-between gap-3">
+                    <span>{proj === OTHER_TIME ? PROJECTS[proj].name : <>{proj} <span className="font-normal text-muted-foreground">{PROJECTS[proj].name}</span></>}<BillTag proj={proj} /></span>
+                    <ShowSwitch proj={proj} total={total} inline />
+                  </div>
                 </th>
               </tr>,
               ...lines.map(r => (
@@ -236,7 +260,6 @@ function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { ro
 }
 
 function ModernCards({ rows, days, editable, v, onHours, locked, onOther }: { rows: GridRow[]; days: string[]; editable: (r: GridRow) => boolean; v: GridValidation; onHours: RowProps["onHours"]; locked: boolean; onOther: () => void }) {
-  const setHidden = useDemo(st => st.setProjectHidden)
   const { lang, at } = useT()
   return (
     <ul className="space-y-3">
@@ -250,17 +273,7 @@ function ModernCards({ rows, days, editable, v, onHours, locked, onOther }: { ro
                 <h3 className="text-[15px] leading-snug font-semibold">{proj === OTHER_TIME ? p.name : <><span className="tabular-nums">{proj}</span> · {p.name}</>}<BillTag proj={proj} /></h3>
                 <p className="truncate text-sm text-muted-foreground">{p.nonBill ? "Meetings, training, admin · not billed" : [p.client, p.show !== "—" && p.show].filter(Boolean).join(" · ")}</p>
               </div>
-              {!p.nonBill && <label className="flex shrink-0 flex-col items-center gap-0.5 text-[11px] font-medium text-muted-foreground sm:flex-row-reverse sm:gap-2 sm:text-sm sm:text-foreground">
-                <span>{at("show")}</span>
-                <Switch
-                  checked
-                  aria-label={`${at("showOnTimecard")}: ${proj}`}
-                  onCheckedChange={() => {
-                    setHidden(proj, true)
-                    toast(total ? `${proj} hidden from your list. Its hours stay on the timecard.` : `${proj} hidden from your timecard.`, { action: { label: "Undo", onClick: () => setHidden(proj, false) } })
-                  }}
-                />
-              </label>}
+              <ShowSwitch proj={proj} total={total} />
             </div>
             {/* One line per task, each with its own week strip; the project total sums the lines. */}
             {lines.map((r, li) => {
@@ -333,7 +346,8 @@ export default function ProjectHoursView() {
 
   const v = useMemo(() => gridValidate(g, strict, days, d => fmtDayShort(d, lang)), [g, strict, days, lang])
   const rows = g.rows.filter(r => !r.archived)
-  const visible = rows.filter(r => !isHidden(s, emp, r.proj) || rowTotal(r.h) > 0)
+  // Hidden projects leave the list even with hours; their hours still count in the day and week totals.
+  const visible = rows.filter(r => PROJECTS[r.proj].nonBill || !isHidden(s, emp, r.proj))
   const hiddenCodes = assigned(s, emp).filter(c => isHidden(s, emp, c) && !visible.some(r => r.proj === c))
   const weekTotal = v.dayTot.reduce((a, b) => a + b, 0)
   const nonBillTotal = rows.filter(r => PROJECTS[r.proj].nonBill).reduce((a, r) => a + rowTotal(r.h), 0)
@@ -381,17 +395,31 @@ export default function ProjectHoursView() {
   }
 
   const isSal = P.type === "salary"
+  const forName = useActingFor()
+  const weekNav = <WeekNav min={-1} max={1} meta={g.savedAt ? `${at("saved")} ${g.savedAt}` : `Loaded ${fmtClock(hm(new Date()), lang)}`} />
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t("grid")}
-        tags="GR-01,GR-02"
-        description={isSal ? "Enter the hours you spent on each project this week. Salaried time is recorded without approval." : "Enter your hours per project and day. Saved rows go to the project approver."}
-        actions={<LayoutToggle />}
-        hideDescriptionOnMobile
-      />
-      <WeekNav min={-1} max={1} meta={g.savedAt ? `${at("saved")} ${g.savedAt}` : `Loaded ${fmtClock(hm(new Date()), lang)}`} />
+      <EmployeeSwitcher />
+      {forName ? (
+        // The employee bar above already names whose hours these are, so the week and layout toggle share one row.
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <h1 className="sr-only">{forName}'s project hours</h1>
+          {weekNav}
+          <LayoutToggle />
+        </div>
+      ) : (
+        <>
+          <PageHeader
+            title={t("grid")}
+            tags="GR-01,GR-02"
+            description={isSal ? "Enter the hours you spent on each project this week. Salaried time is recorded without approval." : "Enter your hours per project and day. Saved rows go to the project approver."}
+            actions={<LayoutToggle />}
+            hideDescriptionOnMobile
+          />
+          {weekNav}
+        </>
+      )}
 
       {g.rows.some(r => r.status === "Rejected") && (
         <Notice tone="danger"><b>An approver returned a line.</b> Read the note on the highlighted project, fix it, then save again.</Notice>

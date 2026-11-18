@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
 import { useUI } from "@/store/ui"
 import { VIEW_ICONS } from "./common"
+import { isManager } from "@/features/time-off/time-off-model"
 import { NotificationBell, NotificationsPanel, useNotificationAnnouncer } from "./notifications"
 import { ResponsivePanel } from "./responsive-panel"
 
@@ -25,11 +26,31 @@ function Avatar({ initials, className }: { initials: string; className?: string 
   )
 }
 
+/** The shell (menu, profile) always belongs to the signed-in manager, even while they open an employee's timecard. */
+const useShellPersona = () => useDemo(st => st.s.actingAs && st.s.actingAs !== st.s.persona ? st.s.actingAs : st.s.persona)
+/** Leaving the hours screens from the menu closes the employee view first. */
+function useShellGo() {
+  const go = useDemo(st => st.go)
+  const actAs = useDemo(st => st.actAs)
+  const acting = useDemo(st => !!st.s.actingAs && st.s.actingAs !== st.s.persona)
+  return (v: ViewId) => { if (acting) actAs(null); go(v) }
+}
+
+/** A report's Project hours lives under the manager's Timecards item. */
+const useShellView = () => useDemo(st => st.s.view === "grid" && st.s.actingAs && st.s.actingAs !== st.s.persona ? "timecard" : st.s.view)
+
+/** Managers open other people's timecards, so the tab is "Timecards", not "My Timecard". */
+function useNavLabel() {
+  const { t } = useT()
+  const persona = useShellPersona()
+  return (v: ViewId) => v === "timecard" && isManager(persona) ? "Timecards" : t(v)
+}
+
 function useNavItems() {
-  const persona = useDemo(st => st.s.persona)
+  const persona = useShellPersona()
   const views = personaViews(persona)
   const work: ViewId[] = views.filter(v => v !== "journeys")
-  return { work, all: views }
+  return { work, all: views, bar: work.slice(0, 4) }
 }
 
 /** Demo-only menus (User journeys, Demo settings, Install demo), hidden for stakeholder reviews. Set to true to show them. */
@@ -107,7 +128,7 @@ function DemoControls({ dark, persona = true }: { dark?: boolean; persona?: bool
 
 /** The signed-in person; in the demo it also switches persona, replacing the separate "Viewing as" picker. */
 function PersonaCard() {
-  const persona = useDemo(st => st.s.persona)
+  const persona = useShellPersona()
   const setPersona = useDemo(st => st.setPersona)
   const { t } = useT()
   const P = PERSONAS[persona]
@@ -145,11 +166,12 @@ function PersonaCard() {
 }
 
 function Sidebar() {
-  const view = useDemo(st => st.s.view)
-  const go = useDemo(st => st.go)
+  const view = useShellView()
+  const go = useShellGo()
   const openSettings = useUI(st => st.setSettingsOpen)
   const { t, at } = useT()
   const { work } = useNavItems()
+  const navLabel = useNavLabel()
   const item = (v: ViewId) => {
     const Icon = VIEW_ICONS[v], on = view === v
     return (
@@ -166,7 +188,7 @@ function Sidebar() {
         <span className={cn("grid size-7 place-items-center rounded-lg transition-colors", on ? "bg-citron text-nav" : "text-current")}>
           <Icon className="size-[18px]" aria-hidden />
         </span>
-        {t(v)}
+        {navLabel(v)}
       </button>
     )
   }
@@ -204,8 +226,8 @@ function Sidebar() {
 }
 
 function MobileTopBar() {
-  const view = useDemo(st => st.s.view)
-  const persona = useDemo(st => st.s.persona)
+  const view = useShellView()
+  const persona = useShellPersona()
   const openProfile = useUI(st => st.setProfileOpen)
   const { t } = useT()
   const P = PERSONAS[persona]
@@ -227,12 +249,12 @@ function MobileTopBar() {
 }
 
 function BottomTabs() {
-  const view = useDemo(st => st.s.view)
-  const go = useDemo(st => st.go)
+  const view = useShellView()
+  const go = useShellGo()
   const openProfile = useUI(st => st.setProfileOpen)
   const { t, at } = useT()
-  const { work } = useNavItems()
-  const tabs = work.slice(0, 4)
+  const { bar: tabs } = useNavItems()
+  const navLabel = useNavLabel()
   const moreActive = !tabs.includes(view)
   const tab = (key: string, label: string, Icon: typeof Ellipsis, on: boolean, onClick: () => void) => (
     <button
@@ -251,7 +273,7 @@ function BottomTabs() {
   return (
     <nav aria-label={t("menu")} className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-card/95 pb-safe backdrop-blur-md lg:hidden">
       <div className="mx-auto flex max-w-xl">
-        {tabs.map(v => tab(v, t(v), VIEW_ICONS[v], view === v, () => go(v)))}
+        {tabs.map(v => tab(v, navLabel(v), VIEW_ICONS[v], view === v, () => go(v)))}
         {tab("more", at("more"), Ellipsis, moreActive, () => openProfile(true))}
       </div>
     </nav>
@@ -262,11 +284,12 @@ function ProfileSheet() {
   const open = useUI(st => st.profileOpen)
   const setOpen = useUI(st => st.setProfileOpen)
   const openSettings = useUI(st => st.setSettingsOpen)
-  const view = useDemo(st => st.s.view)
-  const go = useDemo(st => st.go)
-  const { t, at } = useT()
-  const { work, all } = useNavItems()
-  const extra = all.filter(v => !work.slice(0, 4).includes(v) && (SHOW_DEMO_MENUS || v !== "journeys"))
+  const view = useShellView()
+  const go = useShellGo()
+  const { at } = useT()
+  const { bar, all } = useNavItems()
+  const navLabel = useNavLabel()
+  const extra = all.filter(v => !bar.includes(v) && (SHOW_DEMO_MENUS || v !== "journeys"))
   return (
     <ResponsivePanel open={open} onOpenChange={setOpen} title={at("more")}>
       <div className="space-y-5">
@@ -276,7 +299,7 @@ function ProfileSheet() {
             return (
               <button key={v} type="button" onClick={() => { go(v); setOpen(false) }} className="flex min-h-13 w-full items-center gap-3 border-b px-4 py-3 text-left text-[15px] font-medium last:border-b-0 active:bg-muted">
                 <span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary"><Icon className="size-[18px]" aria-hidden /></span>
-                <span className="flex-1">{t(v)}</span>
+                <span className="flex-1">{navLabel(v)}</span>
                 {view === v && <Check className="size-4 text-primary" aria-label="Current" />}
               </button>
             )

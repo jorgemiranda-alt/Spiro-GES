@@ -2,14 +2,14 @@ import { useState, type ReactNode } from "react"
 import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { TO_DURATION, TO_SAMPLE } from "@/data/time-off"
+import { balancesFor, TO_DURATION, TO_SAMPLE } from "@/data/time-off"
 import { addDays, locale, parseYmd, todayStr, ymd } from "@/lib/dates"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
 import type { TimeOffRequest } from "@/store/types"
 import { openDecision, selectRequest } from "./time-off-actions"
-import { fmtDate, fmtDateRange, isManager, managerName, personName, quantity, typeLabel, useTimeOffUI } from "./time-off-model"
+import { fmtDate, fmtDateRange, isManager, managerName, personName, quantity, requestHours, typeLabel, useTimeOffUI } from "./time-off-model"
 import { StatusBadge } from "./time-off-parts"
 
 const CHIP_TONE: Record<TimeOffRequest["status"], string> = {
@@ -27,6 +27,9 @@ function RequestChip({ r, label }: { r: TimeOffRequest; label: string }) {
   const mine = r.emp === persona
   const decide = isManager(persona) && r.manager === persona && !mine && r.status === "Submitted"
   const act = (fn: () => void) => { setOpen(false); fn() }
+  // The requester and managers see the balance (DEC-028); colleagues don't.
+  const bal = (mine || isManager(persona)) ? balancesFor(r.emp)[r.type] : undefined
+  const hrs = (n: number) => `${n.toLocaleString(locale(lang))} ${tt(bal?.unit || "hours").toLowerCase()}`
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -55,6 +58,18 @@ function RequestChip({ r, label }: { r: TimeOffRequest; label: string }) {
           <dd className="text-right font-medium">{fmtDateRange(r, lang)}</dd>
           <dt className="text-muted-foreground">{tt(TO_DURATION[r.duration])}</dt>
           <dd className="text-right font-medium tabular-nums">{quantity(r, lang)}</dd>
+          {bal && (
+            <>
+              <dt className="text-muted-foreground">{tt("balanceLeft")}</dt>
+              <dd className="text-right font-medium tabular-nums">{hrs(bal.amount)}</dd>
+              {r.status === "Submitted" && (
+                <>
+                  <dt className="text-muted-foreground">{tt("afterRequest")}</dt>
+                  <dd className={cn("text-right font-medium tabular-nums", bal.amount < requestHours(r) && "text-destructive")}>{hrs(bal.amount - requestHours(r))}</dd>
+                </>
+              )}
+            </>
+          )}
           {!decide && (
             <>
               <dt className="text-muted-foreground">{tt("manager")}</dt>

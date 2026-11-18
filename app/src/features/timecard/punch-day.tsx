@@ -1,5 +1,6 @@
 import { ArrowRightLeft } from "lucide-react"
 import { StatusPill } from "@/components/app/status"
+import { MissedPill } from "@/features/missed-punch/request-panel"
 import { PERSONAS, PROJECTS, type PersonaId } from "@/data/reference-data"
 import { fmtClock, fmtH, todayStr } from "@/lib/dates"
 import { laborDefaults, laborText, type Day, type Segment } from "@/lib/engine"
@@ -29,7 +30,7 @@ function linesOf(day: Day): Line[] {
 }
 
 /** Modern My Timecard for punch-based staff: every punch, grouped by project and task, read-only like Classic. */
-export function PunchDay({ day, emp }: { day: Day; emp: string }) {
+export function PunchDay({ day, emp, locked }: { day: Day; emp: string; locked?: boolean }) {
   const { lang, t, at } = useT()
   const lines = linesOf(day)
   const inLabel = (k: string) => (k === "Transfer" ? t("transfer") : k === "Break end" ? t("endBreak") : t("punchIn"))
@@ -76,7 +77,7 @@ export function PunchDay({ day, emp }: { day: Day; emp: string }) {
                       <div className="flex flex-wrap items-center gap-x-2 tabular-nums">
                         <span className="font-medium">{fmtClock(s.in.t, lang)}</span>
                         <span className="text-muted-foreground">→</span>
-                        {s.out ? <span className="font-medium">{fmtClock(s.out.t, lang)}</span> : s.live ? <StatusPill tone="success">{at("pnLive")}</StatusPill> : <StatusPill tone="danger">{t("missed")}</StatusPill>}
+                        {s.out ? <span className="font-medium">{fmtClock(s.out.t, lang)}</span> : s.live ? <StatusPill tone="success">{at("pnLive")}</StatusPill> : <MissedPill date={day.date} after={s.in.t} locked={locked} />}
                       </div>
                       <div className="flex items-center gap-1 text-xs text-muted-foreground">
                         {s.in.kind === "Transfer" && <ArrowRightLeft className="size-3 shrink-0 text-primary" aria-hidden />}

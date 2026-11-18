@@ -14,6 +14,8 @@ import { notifyPerson, prefsFor } from "@/lib/notifications"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
+import { awayCount } from "@/data/project-leave"
+import { WhoIsAway } from "./who-is-away"
 
 const BAR: Record<Level, string> = { none: "bg-muted-foreground/30", green: "bg-success", yellow: "bg-amber-400", red: "bg-destructive" }
 const TONE: Record<Level, Tone> = { none: "neutral", green: "success", yellow: "warning", red: "danger" }
@@ -98,6 +100,8 @@ export default function ProjectsView() {
   const persona = useDemo(st => st.s.persona)
   const alerts = useDemo(st => st.s.settings.projectAlerts) || {}
   const mutate = useDemo(st => st.mutate)
+  const requests = useDemo(st => st.s.timeOff.requests)
+  const leaveMode = useDemo(st => st.s.settings.leaveVisibility) || "leads"
   const { lang, t, at } = useT()
   const codes = visibleProjects(persona)
   const [picked, setPicked] = useState(codes[0])
@@ -128,6 +132,7 @@ export default function ProjectsView() {
   const team = [...plan.team].sort((a, b) => pctOf(b.actual, b.scoped) - pctOf(a.actual, a.scoped))
   const hot = team.filter(m => pctOf(m.actual, m.scoped) >= 75)
   const alertsOn = !!alerts[code]
+  const awayN = awayCount(code, persona, requests, leaveMode)
   const isOpen = (t: PlanTask, i: number) => open[t.id] ?? i === 0
 
   const toggleAlerts = (on: boolean) => {
@@ -195,7 +200,12 @@ export default function ProjectsView() {
         <TabsList className="h-11 w-full sm:w-auto">
           <TabsTrigger value="team" className="px-4">{at("pdTeam")} <span className="text-muted-foreground tabular-nums">{plan.team.length}</span></TabsTrigger>
           <TabsTrigger value="tasks" className="px-4">{at("pdTasks")} <span className="text-muted-foreground tabular-nums">{plan.tasks.length}</span></TabsTrigger>
+          <TabsTrigger value="away" className="px-4">{at("pdAway")} <span className="text-muted-foreground tabular-nums">{awayN}</span></TabsTrigger>
         </TabsList>
+
+        <TabsContent value="away">
+          <WhoIsAway code={code} persona={persona} />
+        </TabsContent>
 
         <TabsContent value="team" className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
           <section className="rounded-3xl border bg-card p-2 shadow-soft sm:p-3" aria-label={at("pdTeam")}>

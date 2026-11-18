@@ -2,6 +2,7 @@ import { ArrowRightLeft } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Highlightable, JourneyTags } from "@/components/app/common"
 import { StatusPill } from "@/components/app/status"
+import { MissedPill } from "@/features/missed-punch/request-panel"
 import { LABOR, PROJECTS, laborTaskName } from "@/data/reference-data"
 import { fmtClock, fmtDay, fmtH, parseYmd, todayStr, tsTime } from "@/lib/dates"
 import { laborDefaults, type Day, type Segment } from "@/lib/engine"
@@ -120,7 +121,7 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
             {s && (s.live ? (
               <StatusPill tone="success" className="ml-2">In progress</StatusPill>
             ) : s.missing ? (
-              <StatusPill tone="danger" className="ml-2">{t("missed")}</StatusPill>
+              <MissedPill date={d.date} after={s.in.t} locked={locked} className="ml-2" />
             ) : s.out && outP ? (
               <Cell label={`${punchLabel(outP)} ${fmtClock(s.out.t, lang)}. Open punch details`} details={punchDetails(outP)}>
                 {fmtClock(s.out.t, lang)}
@@ -138,7 +139,7 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
 
   return (
     <Highlightable hl="timecard-grid">
-      <ClassicDayList days={days} />
+      <ClassicDayList days={days} locked={locked} />
       <div className="hidden overflow-hidden rounded-2xl border bg-card shadow-soft sm:block">
       <div className="overflow-x-auto">
         <table className={cn("w-full min-w-[760px] border-collapse text-sm", locked && "[&_button]:cursor-default")}>
@@ -163,7 +164,7 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
 
 /** Phones: one grouped list, like a native settings-style table. Days with punches show their segments;
     days without collapse to a single quiet line, so a week fits in about one screen. */
-function ClassicDayList({ days }: { days: Day[] }) {
+function ClassicDayList({ days, locked }: { days: Day[]; locked: boolean }) {
   const { lang, t } = useT()
   const today = todayStr()
   const total = days[6]?.cum || 0
@@ -200,6 +201,7 @@ function ClassicDayList({ days }: { days: Day[] }) {
                       {s.in.kind === "Transfer" && <ArrowRightLeft className="size-3.5 shrink-0 text-primary" aria-hidden />}
                       <span className="truncate">{s.proj ? `${s.proj} · ${PROJECTS[s.proj]?.name || ""}` : t("noProject")}</span>
                     </div>
+                    {s.missing && <MissedPill date={d.date} after={s.in.t} locked={locked} className="my-1" />}
                     <div className="text-xs text-muted-foreground">{[s.task, s.in.kind === "Break end" ? "after break" : s.in.kind === "Transfer" ? t("transfer") : ""].filter(Boolean).join(" · ")}</div>
                   </div>
                   <div className="shrink-0 text-sm tabular-nums text-muted-foreground">{s.hours ? `${fmtH(s.hours, lang)} h` : ""}</div>

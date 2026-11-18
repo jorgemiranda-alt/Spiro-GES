@@ -107,6 +107,8 @@ export interface Settings {
   scheme?: ColorScheme
   /** Project dashboard hour alerts the viewer turned on, by project code. */
   projectAlerts?: Record<string, boolean>
+  /** Who sees colleagues' leave on a project (EMEA-05, open for Spiro); missing means "leads". */
+  leaveVisibility?: "leads" | "project"
 }
 
 export interface TimeOffHistory {
@@ -150,7 +152,25 @@ export interface TimeOffState {
   requests: TimeOffRequest[]
 }
 
-export type NotifyKind = "timeoff" | "project"
+/** An employee's request to add a punch they forgot; the manager approves it into UKG. */
+export interface MissedPunchRequest {
+  id: string
+  emp: string
+  manager: string
+  /** "YYYY-MM-DD" */
+  date: string
+  /** "HH:MM" */
+  time: string
+  type: PunchType
+  reason: string
+  note: string
+  status: "Submitted" | "Approved" | "Refused" | "Cancelled"
+  created: string
+  decidedAt?: string
+  decisionNote?: string
+}
+
+export type NotifyKind = "timeoff" | "project" | "punch"
 export interface NotifyChannels { app: boolean; email: boolean }
 
 /** One item in a person's in-app inbox; text is built from key + vars when shown. */
@@ -170,6 +190,8 @@ export interface DemoState {
   v: 4
   seedWeek: string
   persona: PersonaId
+  /** Set while a manager works on a direct report's hours (UKG-style employee switcher). */
+  actingAs?: PersonaId | null
   lang: string
   view: ViewId
   period: number
@@ -193,6 +215,8 @@ export interface DemoState {
   timeOff: TimeOffState
   /** In-app notifications for every person; missing in states saved before inboxes existed. */
   inbox?: InboxItem[]
+  /** Missed punch requests; missing in states saved before the feature existed. */
+  missedPunches?: MissedPunchRequest[]
   /** Notification channels each person chose, per kind. Defaults: in-app on, email off. */
   notifyPrefs?: Record<string, Partial<Record<NotifyKind, NotifyChannels>>>
 }
