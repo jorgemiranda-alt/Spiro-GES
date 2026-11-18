@@ -62,13 +62,16 @@ function HoursInput({ row, i, days, editable, v, onHours, className }: RowProps 
 /** Shown on a project that left Forecast this week: from when hours are closed, and any hours already entered after that. */
 function StageNote({ proj, lines, days }: { proj: string; lines: GridRow[]; days: string[] }) {
   const { lang } = useT()
+  const forName = useActingFor() // a manager working on this employee's hours is the approver
   const p = PROJECTS[proj]
   if (!p.closedFrom) return null
   const after = lines.reduce((a, r) => a + r.h.reduce((b, x, i) => b + (openOn(proj, days[i]) ? 0 : Number(String(x).replace(",", ".")) || 0), 0), 0)
   return (
     <Notice tone="warning" className="mt-2 text-sm">
       Odoo moved this project to <b>{p.stage}</b> on {fmtDay(p.closedFrom, lang)}. Days from then on are closed for hours.
-      {after > 0 && <> {fmtH(after, lang)} h entered after that date stay on the line and go to the approver for review.</>}
+      {after > 0 && (forName
+        ? <> <b>{fmtH(after, lang)} h</b> were entered after that date (highlighted). Check them before approving.</>
+        : <> {fmtH(after, lang)} h entered after that date stay on the line and go to the approver for review.</>)}
     </Notice>
   )
 }
@@ -392,7 +395,9 @@ export default function ProjectHoursView() {
   const copyLastWeek = () => {
     const prev = s.grid[emp]?.[periodKey(off - 1)]
     if (!prev) { toast(at("copyNoLastWeek")); return }
-    let added = 0, skipped = 0
+    let added = 0, skipped = 0, closedDays = 0
+    // Days the project is closed for hours (left Forecast, DEC-048) are left empty.
+    const copyH = (r: GridRow) => r.h.map((h, i) => { if (openOn(r.proj, days[i])) return h; if (h !== "") closedDays++; return "" })
 
     mutate(x => {
       const pk = periodKey(off)
@@ -406,14 +411,14 @@ export default function ProjectHoursView() {
         const existing = week.rows.find(y => y.proj === r.proj && !y.archived && (y.task === r.task || !y.task))
         if (existing) {
           if (existing.h.some(h => h !== "") || existing.status !== "Draft") return
-          existing.h = [...r.h]; existing.task = existing.task || r.task; existing.unsent = true
+          existing.h = copyH(r); existing.task = existing.task || r.task; existing.unsent = true
         } else {
-          week.rows.push({ id: `r${++x.seq}`, proj: r.proj, task: r.task, h: [...r.h], status: "Draft", note: "", archived: false, unsent: true })
+          week.rows.push({ id: `r${++x.seq}`, proj: r.proj, task: r.task, h: copyH(r), status: "Draft", note: "", archived: false, unsent: true })
         }
         added++
       })
     })
-    toast.success([at("copiedRows", { n: added }), skipped ? at("copiedSkipped", { n: skipped }) : ""].filter(Boolean).join(" "))
+    toast.success([at("copiedRows", { n: added }), skipped ? at("copiedSkipped", { n: skipped }) : "", closedDays ? at("copiedClosed", { n: closedDays }) : ""].filter(Boolean).join(" "))
   }
 
   const isSal = P.type === "salary"
