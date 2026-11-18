@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { LABOR, PERSONAS, PROJECTS, type PersonaId, type ViewId } from "@/data/reference-data"
 import { fmtClock, fmtRange, locale, nowTs, periodDays, periodKey, todayStr, tsTime } from "@/lib/dates"
 import {
-  assigned, gridValidate, gridWeekOf, laborDefaults, laborKey, liveState, num, buildPeriod, HIDE_AHEAD_DAYS,
+  assigned, gridValidate, gridWeekOf, tasksFor, laborDefaults, laborKey, liveState, num, buildPeriod, HIDE_AHEAD_DAYS,
 } from "@/lib/engine"
 import { appText, translate } from "@/lib/i18n"
 import { load, persist, seed, STORE_KEY } from "./seed"
@@ -274,7 +274,7 @@ export const useDemo = create<Store>((set, get) => {
     addGridTask: (proj, chosen) => {
       const s = get().s, g = gridWeekOf(s, s.persona, s.period)
       const used = new Set(g.rows.filter(r => r.proj === proj && !r.archived).map(r => r.task))
-      const task = chosen && !used.has(chosen) ? chosen : PROJECTS[proj].tasks.find(t => !used.has(t))
+      const task = chosen && !used.has(chosen) ? chosen : tasksFor(s.persona, proj).find(t => !used.has(t))
       if (task === undefined) return null
       const id = `r${s.seq + 1}`
       mutate(x => {
@@ -295,7 +295,7 @@ export const useDemo = create<Store>((set, get) => {
       else if (!ex.length && PROJECTS[code].active) {
         const restored = g.rows.find(r => r.proj === code && r.archived)
         if (restored) restored.archived = false
-        else g.rows.push({ id: `r${++s.seq}`, proj: code, task: PROJECTS[code].taskReq ? "" : PROJECTS[code].tasks[0], h: Array(7).fill(""), status: "Draft", note: "", archived: false })
+        else g.rows.push({ id: `r${++s.seq}`, proj: code, task: PROJECTS[code].taskReq ? "" : tasksFor(emp, code)[0], h: Array(7).fill(""), status: "Draft", note: "", archived: false })
       }
     }),
     addGridRow: ({ proj, task, paycode, tc, func }) => {

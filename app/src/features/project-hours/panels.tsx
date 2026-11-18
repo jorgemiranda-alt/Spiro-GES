@@ -8,8 +8,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Switch } from "@/components/ui/switch"
 import { ResponsivePanel } from "@/components/app/responsive-panel"
 import { Notice, StatusPill } from "@/components/app/status"
-import { ACTIVITIES, APPROVERS, LABOR, OTHER_TIME, PAYCODES, PROJECTS } from "@/data/reference-data"
-import { assigned, gridWeekOf, isHidden, laborDefaults, startNote } from "@/lib/engine"
+import { ACTIVITIES, APPROVERS, OTHER_TIME, PAYCODES, PROJECTS } from "@/data/reference-data"
+import { assigned, tasksFor, gridWeekOf, isHidden, laborDefaults, startNote } from "@/lib/engine"
 import { cn } from "@/lib/utils"
 import { useT } from "@/lib/i18n"
 import { useDemo } from "@/store/store"
@@ -129,9 +129,9 @@ export function AddRowPanel({ open, onOpenChange, onAdded, initialKind = "projec
   const [kind, setKind] = useState(initialKind)
   const [proj, setProj] = useState("")
   const [task, setTask] = useState("")
-  const [paycode, setPaycode] = useState(PAYCODES[0])
-  const [tc, setTc] = useState(d.tc || "")
-  const [func, setFunc] = useState(d.func || "")
+  const paycode = PAYCODES[0]
+  const tc = d.tc || ""
+  const func = d.func || ""
   const [err, setErr] = useState("")
   const [busy, setBusy] = useState(false)
   const [opened, setOpened] = useState(open)
@@ -172,7 +172,7 @@ export function AddRowPanel({ open, onOpenChange, onAdded, initialKind = "projec
       open={open}
       onOpenChange={onOpenChange}
       title="Add time"
-      description={other ? "Non-billable work that isn't part of a client project, like meetings, training or admin." : "Add a project row with its labor categories. You then enter hours on that row."}
+      description={other ? "Non-billable work that isn't part of a client project, like meetings, training or admin." : "Add a project row. You then enter hours on that row."}
       footer={
         <>
           <Button variant="outline" size="lg" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
@@ -199,7 +199,7 @@ export function AddRowPanel({ open, onOpenChange, onAdded, initialKind = "projec
           </>
         ) : (<>
         <Field label={t("project")} required>
-          <Select value={proj} onValueChange={v => { setProj(v); setTask(PROJECTS[v].taskReq ? "" : PROJECTS[v].tasks[0]) }}>
+          <Select value={proj} onValueChange={v => { setProj(v); setTask(PROJECTS[v].taskReq ? "" : tasksFor(emp, v)[0]) }}>
             <SelectTrigger className="w-full"><SelectValue placeholder="Choose a project" /></SelectTrigger>
             <SelectContent>
               {codes.map(c => (
@@ -213,30 +213,9 @@ export function AddRowPanel({ open, onOpenChange, onAdded, initialKind = "projec
         <Field label={t("task")} required={!!pr?.taskReq}>
           <Select value={task} onValueChange={setTask} disabled={!pr}>
             <SelectTrigger className="w-full"><SelectValue placeholder={pr ? "Choose a task" : "Choose a project first"} /></SelectTrigger>
-            <SelectContent>{pr?.tasks.map(x => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
+            <SelectContent>{pr && tasksFor(emp, proj).map(x => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
           </Select>
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Paycode" required>
-            <Select value={paycode} onValueChange={setPaycode}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>{PAYCODES.map(x => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-          <Field label="Timecard Code">
-            <Select value={tc} onValueChange={setTc}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>{LABOR.opts.tc.map(x => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-        </div>
-        <Field label="Function">
-          <Select value={func} onValueChange={setFunc}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>{LABOR.opts.func.map(x => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
-          </Select>
-        </Field>
-        <p className="text-sm text-muted-foreground">Transfer charges these hours to a project and task. Only labor categories are required in this release.</p>
         </>)}
       </div>
     </ResponsivePanel>

@@ -12,7 +12,7 @@ import { MetaTag, Notice, StatusPill, rowTone } from "@/components/app/status"
 import { WeekNav } from "@/components/app/week-nav"
 import { OTHER_TIME, PERSONAS, PROJECTS } from "@/data/reference-data"
 import { fmtClock, fmtDay, fmtDayShort, fmtH, fmtWeekday, hm, parseYmd, periodDays, periodKey, todayStr } from "@/lib/dates"
-import { assigned, gridValidate, gridWeekOf, hiddenCount, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
+import { assigned, tasksFor, gridValidate, gridWeekOf, hiddenCount, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { EmployeeSwitcher, useActingFor } from "@/components/app/employee-switcher"
@@ -58,9 +58,9 @@ function HoursInput({ row, i, days, editable, v, onHours, className }: RowProps 
 function TaskSelect({ row, siblings = [], editable, invalid, quiet }: { row: GridRow; siblings?: GridRow[]; editable: boolean; invalid: boolean; quiet?: boolean }) {
   const setTask = useDemo(st => st.setGridTask)
   const { t } = useT()
-  const p = PROJECTS[row.proj]
+  const p = PROJECTS[row.proj], mine = tasksFor(useDemo(st => st.s.persona), row.proj)
   // A task already on another line of this project is not offered twice.
-  const options = p.tasks.filter(x => x === row.task || !siblings.some(r => r.id !== row.id && r.task === x))
+  const options = [...new Set([...(row.task ? [row.task] : []), ...mine])].filter(x => x === row.task || !siblings.some(r => r.id !== row.id && r.task === x))
   if (p.tasks.length < 2 && !p.taskReq) return row.task ? (quiet ? <span className="truncate text-sm text-muted-foreground">{row.task}</span> : <MetaTag>{t("task")}: {row.task}</MetaTag>) : null
   // Each line is one task, chosen when the line is added; only a line still missing its task needs a picker.
   if (row.task) {
@@ -151,10 +151,11 @@ const BillTag = ({ proj }: { proj: string }) => PROJECTS[proj].nonBill
 function AddTaskButton({ proj, lines, disabled, onOther }: { proj: string; lines: GridRow[]; disabled: boolean; onOther?: () => void }) {
   const addTask = useDemo(st => st.addGridTask)
   const { at } = useT()
+  const mine = tasksFor(useDemo(st => st.s.persona), proj)
   // Other time has 30 activities: open the searchable panel instead of a long menu.
   if (PROJECTS[proj].nonBill) return onOther ? <Button variant="ghost" size="sm" className="-ml-2 text-primary" disabled={disabled} onClick={onOther}><Plus /> Add activity</Button> : null
-  const free = PROJECTS[proj].tasks.filter(x => !lines.some(r => r.task === x))
-  if (PROJECTS[proj].tasks.length < 2 || !free.length) return null
+  const free = mine.filter(x => !lines.some(r => r.task === x))
+  if (mine.length < 2 || !free.length) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

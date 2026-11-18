@@ -5,9 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Highlightable, JourneyTags, PageHeader } from "@/components/app/common"
 import { Notice } from "@/components/app/status"
-import { PROJECTS } from "@/data/reference-data"
 import { fmtClock, fmtDay, fmtH, nowTs, todayStr, tsDate, tsTime } from "@/lib/dates"
-import { assigned, buildDay, isPunchOdooHidden, laborText, liveState, validateProject } from "@/lib/engine"
+import { assigned, tasksFor, buildDay, isPunchOdooHidden, laborText, liveState, validateProject } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
@@ -38,7 +37,7 @@ export default function PunchView() {
   const [xferOpen, setXferOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
   const selProj = codes.includes(proj) ? proj : ""
-  const tasks = selProj ? PROJECTS[selProj].tasks : []
+  const tasks = selProj ? tasksFor(emp, selProj) : []
   const today = buildDay(s, emp, todayStr())
   const history = [...(s.punches[emp] || [])].sort((a, b) => b.t.localeCompare(a.t))
   const recent = history.slice(0, 6)

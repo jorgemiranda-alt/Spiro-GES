@@ -102,13 +102,19 @@ if (avaOrg) Object.assign(PERSONAS.ava, {
 })
 
 /* ---------- Real salaried employee (Spiro UAT): Maya is UKG person 004017719, projects from Odoo ---------- */
-import { ODOO_PROJECTS } from "./org.generated"
+import { ODOO_CATALOG, ODOO_PROJECTS, type OdooCatalogProject } from "./org.generated"
 export const MAYA_PN = "004017719"
 // ponytail: sample estimate/actual hours (UAT has no estimates and no salaried UKG time for Emily); replace with the real Odoo estimate and UKG actuals once integrated.
 const ODOO_SAMPLE: [number, number][] = [[120, 64], [200, 188], [80, 12], [160, 172]]
 ODOO_PROJECTS.forEach((o, i) => {
   const [est, used] = ODOO_SAMPLE[i % ODOO_SAMPLE.length]
   PROJECTS[o.code] = { name: o.event, client: "Odoo · Put to Work", show: `${o.start} – ${o.end}`, umbrella: "", tasks: o.tasks, taskReq: true, approver: "oliver", est, used, active: true }
+})
+/** Full Odoo catalog (all "Put to Work" projects synced to UAT), searchable with its Odoo details. */
+export const ODOO_DETAILS: Record<string, OdooCatalogProject> = Object.fromEntries(ODOO_CATALOG.map(o => [o.code, o]))
+ODOO_CATALOG.forEach(o => {
+  PROJECTS[o.code] ??= { name: o.event, client: `Odoo · ${o.type || o.stage}${o.division ? ` · ${o.division}` : ""}`, show: o.start ? `${o.start} – ${o.end}` : "—",
+    umbrella: "", tasks: [...new Set(o.lines.map(l => l[3]).filter(Boolean))], taskReq: true, approver: "oliver", est: 0, used: 0, active: true }
 })
 const mayaOrg = ORG.find(p => p.pn === MAYA_PN)
 if (mayaOrg) Object.assign(PERSONAS.maya, {

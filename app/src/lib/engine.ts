@@ -183,11 +183,22 @@ export const num = (v: string | number | null | undefined) => {
   return Number.isNaN(n) ? NaN : n
 }
 
+/** Tasks assigned to this employee on a project (DEC-016: employees pick only tasks assigned through Odoo).
+ * ponytail: UAT has no Odoo task assignments yet (C-01), so the demo assigns a stable sample subset per person; swap for the Odoo assignment feed. */
+export function tasksFor(emp: string, code: string): string[] {
+  const p = PROJECTS[code]
+  if (!p) return []
+  if (p.nonBill || p.tasks.length <= 2) return p.tasks
+  const h = (t: string) => [...`${emp}|${code}|${t}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
+  const mine = p.tasks.filter(t => h(t) % 3 === 0)
+  return mine.length ? mine : [p.tasks.reduce((a, b) => (h(a) <= h(b) ? a : b))]
+}
+
 /** The week's grid, auto-populated from visible assignments the first time it is opened (GR-02). */
 export function gridWeekOf(s: DemoState, emp: string, off: number): GridWeek {
   return s.grid[emp]?.[periodKey(off)] ?? {
     rows: assigned(s, emp).filter(c => !isHidden(s, emp, c)).map(c => ({
-      id: `auto-${c}`, proj: c, task: PROJECTS[c].taskReq ? "" : PROJECTS[c].tasks[0], h: Array(7).fill(""),
+      id: `auto-${c}`, proj: c, task: PROJECTS[c].taskReq ? "" : tasksFor(emp, c)[0], h: Array(7).fill(""),
       status: "Draft" as const, note: "", archived: false,
     })),
     auto: true,
