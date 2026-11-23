@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useLeave } from "./time-off-model"
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Info, List, Plus, RefreshCw, SlidersHorizontal, X } from "lucide-react"
 import { JourneyTags, PageHeader } from "@/components/app/common"
 import { ResponsivePanel, useIsMobile } from "@/components/app/responsive-panel"
@@ -7,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { balancesFor, TO_DURATION, TO_STATUSES } from "@/data/time-off"
+import { balancesFor, isDirectReport, TO_DURATION, TO_STATUSES } from "@/data/time-off"
 import { fmtClock, locale } from "@/lib/dates"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -360,6 +361,7 @@ function HistoryList({ r }: { r: TimeOffRequest }) {
 
 /** Request details: a side panel beside the list, or the body of the calendar view's dialog. */
 function Detail({ r, dialog = false }: { r: TimeOffRequest | undefined; dialog?: boolean }) {
+  const { lq, lu } = useLeave()
   const { tt, lang } = useT()
   const persona = useDemo(st => st.s.persona)
   const scope = useTimeOffUI(st => st.ui.scope)
@@ -374,7 +376,7 @@ function Detail({ r, dialog = false }: { r: TimeOffRequest | undefined; dialog?:
   const manager = isManager(persona) && r.manager === persona && !mine
   // The requester and managers see the balance (DEC-028); colleagues don't.
   const bal = (mine || isManager(persona)) ? balancesFor(r.emp)[r.type] : undefined
-  const hrs = (n: number) => `${n.toLocaleString(locale(lang))} ${tt(bal?.unit || "hours").toLowerCase()}`
+  const hrs = (n: number) => `${lq(r.emp, n).toLocaleString(locale(lang))} ${tt(lu(r.emp)).toLowerCase()}`
   return (
     <aside
       id="to-request-detail"
@@ -458,6 +460,7 @@ function DetailFact({ label, children }: { label: React.ReactNode; children: Rea
 /* ---------- decision dialog ---------- */
 
 function DecisionDialog() {
+  const { lq, lu } = useLeave()
   const { tt, lang } = useT()
   const dialog = useTimeOffUI(st => st.ui.dialog)
   const [reason, setReason] = useState("")
@@ -501,7 +504,7 @@ function DecisionDialog() {
           </p>
           {action !== "cancel" && balancesFor(r.emp)[r.type] && (() => {
             const bal = balancesFor(r.emp)[r.type]
-            const hrs = (n: number) => `${n.toLocaleString(locale(lang))} ${tt(bal.unit).toLowerCase()}`
+            const hrs = (n: number) => `${lq(r.emp, n).toLocaleString(locale(lang))} ${tt(lu(r.emp)).toLowerCase()}`
             const after = bal.amount - requestHours(r)
             return (
               <dl className="divide-y rounded-xl border">
@@ -578,7 +581,8 @@ export function RequestList() {
         <section aria-label={tt(team ? "team" : "my")} className="overflow-hidden rounded-2xl border bg-card shadow-soft">
           {calendar ? (
             <TimeOffMonth
-              requests={filtered(s, { ...ui, filter: "all" })}
+              // The list covers direct and indirect reports; the PTO calendar shows direct reports only (DEC-050).
+              requests={filtered(s, { ...ui, filter: "all" }).filter(x => !team || isDirectReport(x.emp, s.persona))}
               team={team}
               renderRow={x => <RequestRow key={x.id} r={x} team={team} selected={x.id === current?.id} />}
             />

@@ -1,6 +1,6 @@
 /* Employee side: the request form, the "Missed punch" pill that opens it, and the list of the employee's requests. */
 import { useState } from "react"
-import { ClockAlert, Send } from "lucide-react"
+import { ClockAlert, Send, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,8 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { ResponsivePanel } from "@/components/app/responsive-panel"
 import { StatusPill } from "@/components/app/status"
-import { REASONS } from "@/data/reference-data"
+import { PERSONAS, REASONS } from "@/data/reference-data"
 import { fmtClock, fmtDay, todayStr } from "@/lib/dates"
+import { punchGaps } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
@@ -22,29 +23,21 @@ import {
 
 
 /** The red "Missed punch" marker on a segment with no out punch. It opens the request, or says it is already requested. */
-export function MissedPill({ date, after, locked, className }: { date: string; after: string; locked?: boolean; className?: string }) {
+export function MissedPill({ date, after, locked, className, type = "OUT" }: { date: string; after: string; locked?: boolean; className?: string; type?: "IN" | "OUT" }) {
   const { t, at, lang } = useT()
-  const pending = useDemo(st => pendingFor(st.s, date, "OUT"))
+  const pending = useDemo(st => pendingFor(st.s, date, type))
   const show = useMissedPunchForm(st => st.show)
+  const s = useDemo(st => st.s)
+  const gap = punchGaps(s, s.persona).find(g => g.date === date && g.type === type)
   if (pending) return <StatusPill tone="warning" className={className}>{at("mpRequested")} · {fmtClock(pending.time, lang)}</StatusPill>
-  if (locked) return <StatusPill tone="danger" className={className}>{t("missed")}</StatusPill>
+  if (locked) return <StatusPill tone="danger" className={className}>{t(type === "IN" ? "missedIn" : "missed")}</StatusPill>
   return (
     <span className={cn("inline-flex items-center gap-2 whitespace-nowrap", className)}>
-      <span className="text-sm font-medium text-destructive">{t("missed")}</span>
-      <Button size="sm" variant="outline" className="h-8 border-destructive/40 text-destructive hover:bg-destructive hover:text-white" onClick={() => show({ date, type: "OUT", after })}>
+      <span className="text-sm font-medium text-destructive">{t(type === "IN" ? "missedIn" : "missed")}</span>
+      <Button size="sm" variant="outline" className="h-8 border-destructive/40 text-destructive hover:bg-destructive hover:text-white" onClick={() => show(gap ? { gap } : { date, type, after })}>
         <ClockAlert /> {at("mpFix")}
       </Button>
     </span>
-  )
-}
-
-export function RequestMissedPunchButton({ disabled }: { disabled?: boolean }) {
-  const { at } = useT()
-  const show = useMissedPunchForm(st => st.show)
-  return (
-    <Button disabled={disabled} onClick={() => show()}>
-      <ClockAlert /> {at("mpRequest")}
-    </Button>
   )
 }
 
@@ -60,14 +53,21 @@ function FormPanel() {
   const persona = useDemo(st => st.s.persona)
   const [date, setDate] = useState(form.date)
   const [type, setType] = useState<PunchType>(form.type)
-  const [time, setTime] = useState("")
+  /** The scheduled start (In) or end (Out) for that day, so the fix starts from the shift's own time. */
+  const schedTime = (d: string, k: PunchType) => {
+    const sc = PERSONAS[persona as keyof typeof PERSONAS]?.sched
+    if (!sc || !d || !sc.days.includes(new Date(`${d}T12:00`).getDay())) return ""
+    return k === "IN" ? sc.start : k === "OUT" ? sc.end : ""
+  }
+  const [time, setTime] = useState(() => schedTime(form.date, form.type))
+  const [touched, setTouched] = useState(false)
   const [reason, setReason] = useState(REASONS[0])
   const [note, setNote] = useState("")
   const [error, setError] = useState("")
 
   const after = form.after && date === form.date && type === "OUT" ? form.after : null
   const send = () => {
-    const err = submitMissedPunch({ date, time, type, reason, note, after })
+    const err = submitMissedPunch({ date, time, type, reason, note, after, gap: form.gap })
     if (err) { setError(err); return }
     form.close()
     toast.success(at("mpSent", { manager: managerName(managerOf(persona)) }))
@@ -87,24 +87,31 @@ function FormPanel() {
       }
     >
       <form className="grid gap-4" onSubmit={e => { e.preventDefault(); send() }} noValidate>
+        {form.gap && (
+          <p className="flex gap-2.5 rounded-xl bg-destructive-soft px-3 py-2.5 text-sm">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+            <span><b className="block font-medium">{at("mpFromUkg", { what: t(form.gap.type === "OUT" ? "missed" : "missedIn"), day: fmtDay(form.gap.date, lang) })}</b>{at("mpFromUkgHelp")}</span>
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="mp-date">{at("mpDate")}</Label>
-            <Input id="mp-date" type="date" className="h-11" max={todayStr()} value={date} onChange={e => { setDate(e.target.value); setError("") }} required />
+            <Input id="mp-date" type="date" className="h-11" max={todayStr()} value={date} onChange={e => { setDate(e.target.value); if (!touched) setTime(schedTime(e.target.value, type)); setError("") }} required disabled={!!form.gap} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="mp-time">{at("mpTime")}</Label>
-            <Input id="mp-time" type="time" className="h-11 tabular-nums" value={time} onChange={e => { setTime(e.target.value); setError("") }} required autoFocus aria-describedby={after ? "mp-after" : undefined} aria-invalid={!!error || undefined} />
+            <Input id="mp-time" type="time" className="h-11 tabular-nums" value={time} onChange={e => { setTime(e.target.value); setTouched(true); setError("") }} required autoFocus aria-describedby={after ? "mp-after" : undefined} aria-invalid={!!error || undefined} />
           </div>
         </div>
         {after && <p id="mp-after" className="-mt-2 text-sm text-muted-foreground">{at("mpAfter", { time: fmtClock(after, lang) })}</p>}
+        {form.gap?.type === "IN" && form.gap.near && <p className="-mt-2 text-sm text-muted-foreground">{at("mpBefore", { time: fmtClock(form.gap.near, lang) })}</p>}
 
-        <fieldset className="space-y-1.5">
+        <fieldset className="space-y-1.5" disabled={!!form.gap}>
           <legend className="mb-1.5 text-sm font-medium">{at("mpPunch")}</legend>
           <div className="grid grid-cols-2 gap-2">
             {REQUESTABLE.map(k => (
               <label key={k} className={cn("flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50", type === k ? "border-primary bg-primary-soft font-medium text-primary" : "hover:bg-muted")}>
-                <input type="radio" name="mp-type" value={k} checked={type === k} onChange={() => { setType(k); setError("") }} className="sr-only" />
+                <input type="radio" name="mp-type" value={k} checked={type === k} onChange={() => { setType(k); if (!touched) setTime(schedTime(date, k)); setError("") }} className="sr-only" />
                 <span className={cn("grid size-4 place-items-center rounded-full border-2", type === k ? "border-primary" : "border-muted-foreground/50")} aria-hidden>
                   {type === k && <span className="size-1.5 rounded-full bg-primary" />}
                 </span>
@@ -128,6 +135,34 @@ function FormPanel() {
         {error && <p role="alert" className="rounded-xl bg-destructive-soft px-3 py-2.5 text-sm font-medium text-destructive">{at(error)}</p>}
       </form>
     </ResponsivePanel>
+  )
+}
+
+/** Missed punches UKG flagged on the employee's timecard that still need a fix (DEC-041). Hidden when there are none. */
+export function PunchGapsCard() {
+  const { t, at, lang } = useT()
+  const s = useDemo(st => st.s)
+  const show = useMissedPunchForm(st => st.show)
+  const gaps = punchGaps(s, s.persona)
+  if (!gaps.length) return null
+  return (
+    <section aria-labelledby="mp-gaps" className="rounded-2xl border border-destructive/40 bg-card p-4 shadow-soft sm:p-5">
+      <h2 id="mp-gaps" className="flex items-center gap-2 text-base font-semibold"><TriangleAlert className="size-4 text-destructive" aria-hidden />{at("mpGapsTitle", { n: gaps.length })}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">{at("mpGapsHelp")}</p>
+      <ul className="mt-2 divide-y">
+        {gaps.map(g => (
+          <li key={g.date + g.type} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <span className="min-w-0 flex-1 text-sm">
+              <b className="block font-medium">{t(g.type === "OUT" ? "missed" : "missedIn")} · {fmtDay(g.date, lang)}</b>
+              {g.near && <span className="text-muted-foreground">{at(g.type === "OUT" ? "mpLastPunch" : "mpFirstPunch", { time: fmtClock(g.near, lang) })}</span>}
+            </span>
+            <Button size="sm" variant="outline" className="h-9 border-destructive/40 text-destructive hover:bg-destructive hover:text-white" onClick={() => show({ gap: g })}>
+              <ClockAlert /> {at("mpFix")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

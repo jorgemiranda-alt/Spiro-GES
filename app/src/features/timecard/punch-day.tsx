@@ -8,8 +8,8 @@ import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import type { Labor } from "@/store/types"
 
-/** People whose time comes from punches (Punch screen or kiosk): their timecard mirrors UKG and is read-only. */
-export const isPunchBased = (emp: string) => PERSONAS[emp as PersonaId].views.some(v => v === "punch" || v === "kiosk")
+/** People whose time comes from punches (Punch screen): their timecard mirrors UKG and is read-only. */
+export const isPunchBased = (emp: string) => PERSONAS[emp as PersonaId].views.includes("punch")
 
 /** One colour dot per project/task line, from the brand palette. */
 const SWATCH = ["bg-primary", "bg-cerulean", "bg-citron", "bg-success", "bg-muted-foreground"]

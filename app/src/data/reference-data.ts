@@ -6,9 +6,11 @@ export interface Project {
   stage?: string;
   /** Day the project left an eligible stage. Days before it stay open; it stays listed for that week only. */
   closedFrom?: string;
+  /** Real UKG hours the persona logged to this project (UAT timecards). */
+  ukgHours?: number;
 }
-export type PersonaId = "ava" | "lukas" | "zofia" | "maya" | "oliver";
-export type ViewId = "home" | "punch" | "timecard" | "grid" | "kiosk" | "journeys" | "timeoff" | "projects" | "approvals" | "team";
+export type PersonaId = "ava" | "maya" | "emma" | "sanne" | "oliver";
+export type ViewId = "home" | "punch" | "timecard" | "grid" | "journeys" | "timeoff" | "projects" | "approvals" | "team";
 export interface Persona {
   name: string; short: string; initials: string; label: string; role: string; country: string;
   type: "hourly" | "salary" | "approver"; lang: string; projects: string[]; badge?: string; /** UKG person number in the real UAT org extract */ pn?: string;
@@ -57,9 +59,10 @@ export const PROJECTS: Record<string, Project> = {
 export const APPROVERS: Record<string, string> = {oliver:"Oliver Grant",camille:"Camille Dubois",jonas:"Jonas Richter"};
 export const PERSONAS: Record<PersonaId, Persona> = {
  ava:{name:"Ava Mitchell",short:"Ava",initials:"AM",label:"Ava Mitchell · US · Hourly (punch)",role:"Client Production Coordinator",country:"US",type:"hourly",lang:"en",projects:["PRJ-4821","PRJ-4908","PRJ-4700"],sched:{start:"08:00",end:"17:00",brk:30,days:[1,2,3,4,5]},views:["home","punch","timecard"],land:"punch",ot:true},
- lukas:{name:"Lukas Weber",short:"Lukas",initials:"LW",label:"Lukas Weber · DE · Warehouse (kiosk)",role:"Warehouse Production Specialist",country:"DE",type:"hourly",lang:"de",projects:["BER-1102","MUC-2077","MUC-1999"],badge:"40-2231",sched:{start:"07:00",end:"15:30",brk:30,days:[1,2,3,4,5]},views:["home","kiosk","timecard"],land:"kiosk",ot:false},
- zofia:{name:"Zofia Kowalska",short:"Zofia",initials:"ZK",label:"Zofia Kowalska · PL · Hourly (grid)",role:"Production Coordinator",country:"PL",type:"hourly",lang:"pl",projects:["PL-8804","PL-8810","PL-8650","PL-8920","PL-8933"],sched:{start:"08:00",end:"16:00",brk:30,days:[1,2,3,4,5]},views:["home","grid"],land:"grid",ot:false},
- maya:{name:"Maya Chen",short:"Maya",initials:"MC",label:"Maya Chen · UK · Salaried",role:"Senior Creative Director",country:"UK",type:"salary",lang:"en",projects:["PRJ-5310","PRJ-5266","PRJ-5400","PRJ-5412"],sched:null,views:["home","grid"],land:"grid",ot:false},
+ maya:{name:"Maya Chen",short:"Maya",initials:"MC",label:"Maya Chen · US · Salaried",role:"Senior Creative Director",country:"US",type:"salary",lang:"en",projects:["PRJ-5310","PRJ-5266","PRJ-5400","PRJ-5412"],sched:null,views:["home","grid"],land:"grid",ot:false},
+ /* EMEA-only salaried sample (UK, not in the US UKG tenant): shows the EMEA leave balances in days (D4). */
+ emma:{name:"Emma Clarke",short:"Emma",initials:"EC",label:"Emma Clarke · UK · Salaried (EMEA, days)",role:"Account Director",country:"UK",type:"salary",lang:"en",projects:["PRJ-5310","PRJ-5266","PRJ-5400"],sched:null,views:["home","grid"],land:"grid",ot:false},
+ sanne:{name:"Sanne de Vries",short:"Sanne",initials:"SV",label:"Sanne de Vries · NL · Salaried (EMEA, hours)",role:"Account Manager",country:"NL",type:"salary",lang:"nl",projects:["PRJ-5266","PRJ-5412"],sched:null,views:["home","grid"],land:"grid",ot:false},
  oliver:{name:"Oliver Grant",short:"Oliver",initials:"OG",label:"Oliver Grant · Manager",role:"Manager",country:"UK",type:"approver",lang:"en",projects:[],pn:"000095036",sched:null,views:["home","team","approvals","timecard"],land:"home",ot:false}
 };
 export const REASONS = ["Forgot to punch","Wrong time recorded","Wrong project","Device or network issue","Approved by manager"];
@@ -79,9 +82,9 @@ export const LABOR: { opts: { proj: LaborProject[]; tc: string[]; func: string[]
  },
  byPersona:{
   ava:{location:"US/SPR/NYC/Client Production Coordinator",project:"LC-PROJ-01",task:"LC-TASK-01 · Planning",tc:"Hourly - Standard",func:"Production Coordinator"},
-  lukas:{location:"DE/SPR/BER/Warehouse Production Specialist",project:"LC-PROJ-02",task:"LC-TASK-03 · Production",tc:"Hourly - Standard",func:"Warehouse Production Specialist"},
-  zofia:{location:"PL/SPR/WAW/Production Coordinator",project:"LC-PROJ-01",task:"LC-TASK-02 · Delivery",tc:"Hourly - Standard",func:"Production Coordinator"},
-  maya:{location:"UK/SPR/LON/Senior Creative Director",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Senior Creative Director"},
+  maya:{location:"US/SPR/NYC/Senior Creative Director",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Senior Creative Director"},
+  emma:{location:"UK/SPR/LON/Account Director",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Project Manager"},
+  sanne:{location:"NL/SPR/AMS/Account Manager",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Project Manager"},
   oliver:{location:"UK/SPR/LON/Project Manager",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Project Manager"}
  }
 };
@@ -94,15 +97,15 @@ const localNames = Object.values(import.meta.glob<Record<string, string>>("./org
 ORG.forEach(p => { if (localNames[p.pn]) p.name = localNames[p.pn] })
 /** Persona label from UKG: name · job · employee type (access profile without the company prefix), e.g. "Spiro Senior Detailer · Non-Union Hourly". */
 const ukgLabel = (o: { name: string; job: string; profile: string }) => `${o.name} · ${o.job} · ${o.profile.replace(/^(GES|Spiro|NA) (Employee )?/, "")}`
-export const AVA_PN = "004015744", ZOFIA_PN = "000122569", LUKAS_PN = "000095084"
+export const AVA_PN = "004015744"
 // ponytail: demo assignment. UAT has no link from UKG labor project numbers (6 digits) to Odoo projects (9 digits) (C-01), so each
-// UKG project on Ava's and Zofia's real timecards is mapped to a UAT Odoo project with order lines. Times and hours stay real.
+// UKG project on Ava's real timecards is mapped to a UAT Odoo project with order lines. Times and hours stay real.
 // Swap for the Odoo assignment feed once it exists.
 export const DEMO_ODOO_MAP: Record<string, string> = {}
 {
   const pool = ODOO_CATALOG.filter(o => o.lines.length && !ODOO_PROJECTS.some(m => m.code === o.code)).map(o => o.code)
   ORG_ENTRIES.forEach(e => {
-    if (!e.project || (e.pn !== AVA_PN && e.pn !== ZOFIA_PN)) return
+    if (!e.project || e.pn !== AVA_PN) return
     e.project = DEMO_ODOO_MAP[e.project] ??= pool[Object.keys(DEMO_ODOO_MAP).length % pool.length]
     e.sub = "" // UKG SubJobs have no Odoo equivalent; the seed picks one of the person's Odoo tasks.
   })
@@ -144,35 +147,31 @@ if (oliverOrg) Object.assign(PERSONAS.oliver, {
 })
 APPROVERS.oliver = PERSONAS.oliver.name
 
-/* ---------- More real hourly employees (Spiro UAT, hyperfind "Spiro Non-Union") ----------
-   Zofia is 000122569 (Spiro test employee, real timecard spans). Lukas is 000095084 (real time off; UAT has no timecard spans
-   for him, so his kiosk projects stay sample). Both are US employees in UKG, so they use the US time-off subtypes. */
-function realHourly(id: PersonaId, pn: string) {
-  const o = ORG.find(p => p.pn === pn)
-  if (!o) return
-  Object.assign(PERSONAS[id], {
-    pn, name: o.name, short: o.name.split(" ")[0], initials: o.name.split(" ").map(w => w[0]).join(""),
-    label: ukgLabel(o), role: o.job, country: "US", lang: "en",
-  })
-  LABOR.byPersona[id].location = `US/SPR/${o.site}/${o.job}`
-}
-realHourly("lukas", LUKAS_PN)
-realHourly("zofia", ZOFIA_PN)
-const zofiaCodes = [...new Set(ORG_ENTRIES.filter(e => e.pn === ZOFIA_PN && e.project).map(e => e.project))]
-if (zofiaCodes.length) PERSONAS.zofia.projects = zofiaCodes
 // Demo-assigned Odoo projects are "Put to Work" in UAT; set to Forecast so hours are allowed (DEC-046).
-;[...avaCodes, ...zofiaCodes].forEach(c => { if (PROJECTS[c]) PROJECTS[c].stage = "Forecast" })
+;avaCodes.forEach(c => { if (PROJECTS[c]) PROJECTS[c].stage = "Forecast" })
+// ponytail: sample budget. UAT Odoo order lines are in Units, not hours, so there is no hour estimate to read. The persona's
+// actual hours are real UKG; colleagues' hours and the budget are sample ([colleague hours per persona hour, share of budget used]).
+// Replace with the Odoo hour estimate once Spiro has one.
+const BUDGET_SAMPLE: [number, number][] = [[1.6, 0.62], [2.2, 0.84], [1.2, 0.95], [2.8, 0.48]]
+;avaCodes.map(c => [c, AVA_PN]).forEach(([c, pn], i) => {
+  const p = PROJECTS[c]
+  if (!p || p.ukgHours != null) return
+  const [more, share] = BUDGET_SAMPLE[i % BUDGET_SAMPLE.length]
+  p.ukgHours = Math.round(ORG_ENTRIES.filter(e => e.project === c && e.pn === pn).reduce((a, e) => a + e.hours, 0) * 2) / 2
+  p.used = Math.round(p.ukgHours * (1 + more))
+  p.est = Math.max(1, Math.round(p.used / share))
+})
 const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 const now = new Date(), monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
-// ponytail: demo stage change. Zofia's project with real hours on Monday and Tuesday of the week the seed replays into this
+// ponytail: demo stage change. Ava's project with real hours on Monday and Tuesday of the week the seed replays into this
 // week moved from Forecast to Put to Work this Tuesday, so Monday stays open and Tuesday's hours show as flagged.
 // Real dates come from Odoo crm.lead date_last_stage_update once integrated.
 {
   const mon = (day: string) => { const d = new Date(day + "T00:00:00"); return [ymdOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7))), (d.getDay() + 6) % 7] as const }
-  const spans = ORG_ENTRIES.filter(e => e.pn === ZOFIA_PN && e.project)
+  const spans = ORG_ENTRIES.filter(e => e.pn === AVA_PN && e.project)
   const replayed = [...new Set(spans.map(e => mon(e.day)[0]))].sort().slice(-2)[0]
   const days = (c: string) => new Set(spans.filter(e => e.project === c && mon(e.day)[0] === replayed).map(e => mon(e.day)[1]))
-  const pick = zofiaCodes.find(c => days(c).has(0) && days(c).has(1)) || zofiaCodes.find(c => days(c).has(1)) || zofiaCodes[0]
+  const pick = avaCodes.find(c => days(c).has(0) && days(c).has(1)) || avaCodes.find(c => days(c).has(1)) || avaCodes[0]
   if (pick && PROJECTS[pick]) Object.assign(PROJECTS[pick], {
     stage: "Put to Work", closedFrom: ymdOf(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1)),
   })

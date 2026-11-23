@@ -39,6 +39,8 @@ export interface GridRow {
   paycode?: string
   tc?: string
   func?: string
+  /** Approved by the DEC-070 rule because the manager did not act in time. */
+  auto?: boolean
 }
 
 export interface GridWeek {
@@ -63,6 +65,11 @@ export interface Approval {
   note: string
   edited: null
   rowId: string | null
+  /** The employee's comment on an hours request. */
+  reason?: string
+  /** When pending hours approve themselves (DEC-070); hourly submissions only. */
+  due?: string
+  auto?: boolean
 }
 
 export interface Txn {
@@ -98,6 +105,8 @@ export type TimecardLayout = "classic" | "modern"
 
 export type ColorScheme = "spiro" | "marine" | "fern" | "cloud"
 
+export type LeaveRegion = "US" | "EMEA" | "NL"
+
 export interface Settings {
   simDuplicatePunchError: boolean
   tags: boolean
@@ -109,6 +118,8 @@ export interface Settings {
   projectAlerts?: Record<string, boolean>
   /** Who sees colleagues' leave on a project (EMEA-05, open for Spiro); missing means "leads". */
   leaveVisibility?: "leads" | "project"
+  /** Preview leave balances as another region (DEC-058); missing means each person's UKG country. */
+  leaveRegion?: LeaveRegion
 }
 
 export interface TimeOffHistory {
@@ -164,6 +175,8 @@ export interface MissedPunchRequest {
   type: PunchType
   reason: string
   note: string
+  /** The UKG exception this request fixes; missing for a punch the employee reported themselves. */
+  exception?: "MISSED_IN_PUNCH" | "MISSED_OUT_PUNCH"
   status: "Submitted" | "Approved" | "Refused" | "Cancelled"
   created: string
   decidedAt?: string
@@ -218,5 +231,5 @@ export interface DemoState {
   /** Missed punch requests; missing in states saved before the feature existed. */
   missedPunches?: MissedPunchRequest[]
   /** Notification channels each person chose, per kind. Defaults: in-app on, email off. */
-  notifyPrefs?: Record<string, Partial<Record<NotifyKind, NotifyChannels>>>
+  notifyPrefs?: Record<string, Record<string, NotifyChannels>>
 }

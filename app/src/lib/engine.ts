@@ -91,8 +91,10 @@ export interface Segment {
   hours: number
   live?: boolean
   missing?: boolean
+  /** Out punch with no in before it (MISSED_IN_PUNCH): in and out both point at the out punch. */
+  missingIn?: boolean
 }
-export type ExceptionCode = "SHORT_BREAK" | "MISSED_OUT_PUNCH" | "LATE_IN" | "EARLY_OUT" | "UNSCHEDULED" | "UNEXCUSED_ABSENCE"
+export type ExceptionCode = "SHORT_BREAK" | "MISSED_IN_PUNCH" | "MISSED_OUT_PUNCH" | "LATE_IN" | "EARLY_OUT" | "UNSCHEDULED" | "UNEXCUSED_ABSENCE"
 export interface DayException { code: ExceptionCode; label: string; sev: "warn" | "err"; pid?: string; msg: string }
 export interface Day {
   date: string
@@ -105,7 +107,7 @@ export interface Day {
 
 /** I18N keys for each exception code. */
 const EXC_LABEL: Record<ExceptionCode, string> = {
-  SHORT_BREAK: "shortBrk", MISSED_OUT_PUNCH: "missed", LATE_IN: "late", EARLY_OUT: "early", UNSCHEDULED: "unsched", UNEXCUSED_ABSENCE: "absent",
+  SHORT_BREAK: "shortBrk", MISSED_IN_PUNCH: "missedIn", MISSED_OUT_PUNCH: "missed", LATE_IN: "late", EARLY_OUT: "early", UNSCHEDULED: "unsched", UNEXCUSED_ABSENCE: "absent",
 }
 
 /** UKG-style segments and exceptions for one day. */
@@ -123,6 +125,11 @@ export function buildDay(s: DemoState, emp: string, date: string): Day {
   }
   for (const p of ps) {
     const t = tsTime(p.t)
+    // A break or out punch with nothing open before it: the in punch is missing.
+    if (!open && !firstIn && !brkStart && (p.type === "OUT" || p.type === "BRK_S")) {
+      add("MISSED_IN_PUNCH", "err", "No in punch recorded", p.id)
+      segs.push({ in: { t, kind: "In", p }, out: { t, kind: p.type === "OUT" ? "Out" : "Break", p }, proj: p.proj, task: p.task, labor: p.labor || null, hours: 0, missingIn: true })
+    }
     if (p.type === "IN") {
       if (open) close(p, "Out")
       open = { in: { t, kind: "In", p }, proj: p.proj, task: p.task, labor: p.labor || null, hours: 0 }
@@ -138,7 +145,7 @@ export function buildDay(s: DemoState, emp: string, date: string): Day {
       close(p, "Break")
       brkStart = t
     } else if (p.type === "BRK_E") {
-      if (brkStart && P.sched && mins(t) - mins(brkStart) < P.sched.brk)
+      if (brkStart && P?.sched && mins(t) - mins(brkStart) < P.sched.brk)
         add("SHORT_BREAK", "warn", `Break ${mins(t) - mins(brkStart)} min (minimum ${P.sched.brk})`, p.id)
       brkStart = null
       open = { in: { t, kind: "Break end", p }, proj: lastProj, task: lastTask, labor: lastLabor, hours: 0 }
@@ -161,7 +168,7 @@ export function buildDay(s: DemoState, emp: string, date: string): Day {
       add("MISSED_OUT_PUNCH", "err", "No out punch recorded")
     }
   }
-  const dow = parseYmd(date).getDay(), sched = P.sched && P.sched.days.includes(dow) ? P.sched : null
+  const dow = parseYmd(date).getDay(), sched = P?.sched && P.sched.days.includes(dow) ? P.sched : null
   if (sched && firstIn && mins(firstIn) > mins(sched.start) + 5)
     add("LATE_IN", "warn", `In at ${firstIn}, scheduled ${sched.start}`, ps.find(p => p.type === "IN" || p.type === "XFER")?.id)
   if (sched && lastOut && !pending && mins(lastOut) < mins(sched.end) - 5)
@@ -170,6 +177,25 @@ export function buildDay(s: DemoState, emp: string, date: string): Day {
   if (sched && !ps.length && past) add("UNEXCUSED_ABSENCE", "err", "Scheduled but no punches")
   const daily = segs.reduce((a, x) => a + (x.hours || 0), 0)
   return { date, segs, exc, daily, cum: 0, sched }
+}
+
+/** A missed-punch exception UKG reports on a past day that has no fix requested or approved yet (DEC-041). */
+export interface PunchGap { emp: string; date: string; code: "MISSED_IN_PUNCH" | "MISSED_OUT_PUNCH"; type: "IN" | "OUT"; near: string }
+
+/** Open missed-punch exceptions for one employee over the previous and current period, up to yesterday.
+    ponytail: reads the demo's own exceptions; the real sync reads UKG timecard EXCEPTIONS for a rolling window. */
+export function punchGaps(s: DemoState, emp: string): PunchGap[] {
+  const today = todayStr()
+  return [...periodDays(-1), ...periodDays(0)].filter(d => d < today).flatMap(date => {
+    const ps = dayPunches(s, emp, date)
+    return buildDay(s, emp, date).exc.flatMap((e): PunchGap[] => {
+      if (e.code !== "MISSED_IN_PUNCH" && e.code !== "MISSED_OUT_PUNCH") return []
+      const out = e.code === "MISSED_OUT_PUNCH"
+      // The punch the fix has to fit around: the last one before a missing out, the first one after a missing in.
+      const near = out ? [...ps].reverse().find(p => p.type !== "OUT") : ps[0]
+      return [{ emp, date, code: e.code, type: out ? "OUT" : "IN", near: near ? tsTime(near.t) : "" }]
+    })
+  }).filter(g => !(s.missedPunches || []).some(r => r.emp === emp && r.date === g.date && r.type === g.type && (r.status === "Submitted" || r.status === "Approved")))
 }
 
 export function buildPeriod(s: DemoState, emp: string, off: number): Day[] {

@@ -7,19 +7,19 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PageHeader } from "@/components/app/common"
 import { StatusPill, type Tone } from "@/components/app/status"
-import { PROJECTS } from "@/data/reference-data"
-import { levelOf, pctOf, projectPlan, visibleProjects, type Level, type MemberTotals, type PlanTask, type TeamMember } from "@/data/project-plans"
+import { APPROVERS, ODOO_DETAILS, PROJECTS } from "@/data/reference-data"
+import { alertTier, levelOf, pctOf, projectPlan, rolesOf, visibleProjects, type Level, type MemberTotals, type PlanTask, type TeamMember } from "@/data/project-plans"
 import { locale } from "@/lib/dates"
 import { notifyPerson, prefsFor } from "@/lib/notifications"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
-import { awayCount } from "@/data/project-leave"
+import { awayCount, isLead } from "@/data/project-leave"
 import { WhoIsAway } from "./who-is-away"
 
-const BAR: Record<Level, string> = { none: "bg-muted-foreground/30", green: "bg-success", yellow: "bg-amber-400", red: "bg-destructive" }
-const TONE: Record<Level, Tone> = { none: "neutral", green: "success", yellow: "warning", red: "danger" }
-const LABEL: Record<Level, string> = { none: "pdNotStarted", green: "pdGreen", yellow: "pdYellow", red: "pdRed" }
+const BAR: Record<Level, string> = { none: "bg-muted-foreground/30", ok: "bg-muted-foreground/50", yellow: "bg-yellow-400", orange: "bg-orange-500", red: "bg-destructive" }
+const TONE: Record<Level, Tone> = { none: "neutral", ok: "neutral", yellow: "warning", orange: "warning", red: "danger" }
+const LABEL: Record<Level, string> = { none: "pdNotStarted", ok: "pdGreen", yellow: "pdYellow", orange: "pdOrange", red: "pdRed" }
 
 /** A person on a subtask: compact hours on the chip, the full picture in a popover. */
 function PersonChip({ member, actual, scoped, subtask, you, fmt }: {
@@ -130,7 +130,8 @@ export default function ProjectsView() {
   const pct = pctOf(plan.actual, plan.budget), level = levelOf(pct)
   const remaining = plan.budget - plan.actual
   const team = [...plan.team].sort((a, b) => pctOf(b.actual, b.scoped) - pctOf(a.actual, a.scoped))
-  const hot = team.filter(m => pctOf(m.actual, m.scoped) >= 75)
+  const hot = rolesOf(plan).filter(r => alertTier(pctOf(r.actual, r.scoped))).sort((a, b) => pctOf(b.actual, b.scoped) - pctOf(a.actual, a.scoped))
+  const lead = isLead(persona, code)
   const alertsOn = !!alerts[code]
   const awayN = awayCount(code, persona, requests, leaveMode)
   const isOpen = (t: PlanTask, i: number) => open[t.id] ?? i === 0
@@ -139,10 +140,10 @@ export default function ProjectsView() {
     mutate(s => {
       s.settings.projectAlerts = { ...(s.settings.projectAlerts || {}), [code]: on }
       // Turning alerts on sends one summary through the viewer's chosen channels.
-      if (on) notifyPerson(s, persona, "project", "ntProjectAlertsOn", { project: project.name, n: hot.length })
+      if (on) notifyPerson(s, persona, "ph_budget", "ntProjectAlertsOn", { project: project.name, n: hot.length })
     })
     // With in-app notifications on, the new inbox item announces itself; otherwise confirm here.
-    if (on && !prefsFor(useDemo.getState().s, persona, "project").app) toast(at("pdAlertsOn", { p: project.name, n: hot.length }), { icon: <BellRing className="size-4" /> })
+    if (on && !prefsFor(useDemo.getState().s, persona, "ph_budget").app) toast(at("pdAlertsOn", { p: project.name, n: hot.length }), { icon: <BellRing className="size-4" /> })
     else toast(at("pdAlertsOff", { p: project.name }))
   }
 
@@ -169,7 +170,7 @@ export default function ProjectsView() {
               </SelectContent>
             </Select>
           </label>
-          <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">{at("pdDataContext")}</span>
+          <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">{at(ODOO_DETAILS[code] ? "pdDataContext" : "pdSampleContext")}</span>
         </div>
 
         <h2 id="pd-summary" className="mt-5 text-lg font-semibold">{project.name}</h2>
@@ -189,10 +190,10 @@ export default function ProjectsView() {
         <div className="mt-5 flex items-start gap-3 rounded-2xl bg-muted p-4">
           <BellRing className="mt-0.5 size-[18px] shrink-0 text-muted-foreground" aria-hidden />
           <div className="min-w-0 flex-1">
-            <label htmlFor="pd-alerts" className="font-medium">{at("pdAlerts")}</label>
-            <p className="text-sm text-muted-foreground">{at("pdAlertsHelp")}</p>
+            {lead ? <label htmlFor="pd-alerts" className="font-medium">{at("pdAlerts")}</label> : <p className="font-medium">{at("pdAlerts")}</p>}
+            <p className="text-sm text-muted-foreground">{lead ? at("pdAlertsHelp") : at("pdAlertsLeadOnly", { name: APPROVERS[project.approver] || project.approver })}</p>
           </div>
-          <Switch id="pd-alerts" checked={alertsOn} onCheckedChange={toggleAlerts} />
+          {lead && <Switch id="pd-alerts" checked={alertsOn} onCheckedChange={toggleAlerts} />}
         </div>
       </section>
 
@@ -218,13 +219,16 @@ export default function ProjectsView() {
             <p className="text-sm text-muted-foreground">{at("pdAttentionHelp")}</p>
             {hot.length ? (
               <ul className="mt-3 space-y-2">
-                {hot.map(m => {
-                  const p = pctOf(m.actual, m.scoped)
+                {hot.map(r => {
+                  const p = pctOf(r.actual, r.scoped)
                   return (
-                    <li key={m.member.id} className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
+                    <li key={r.role} className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
                       <span className={cn("size-2.5 shrink-0 rounded-full", BAR[levelOf(p)])} aria-hidden />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.member.name}</span>
-                      <span className="text-sm tabular-nums">{fmt(m.actual)} / {fmt(m.scoped)} h</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{r.role}</span>
+                        <span className="block text-xs text-muted-foreground">{at("pdPeopleIn", { n: r.people.length })} · {at("pdTier", { n: alertTier(p) })}</span>
+                      </span>
+                      <span className="text-sm tabular-nums">{fmt(r.actual)} / {fmt(r.scoped)} h</span>
                       <b className="w-11 text-right text-sm tabular-nums">{p}%</b>
                     </li>
                   )
@@ -252,7 +256,7 @@ export default function ProjectsView() {
                       <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform", isOpen(task, i) && "rotate-90")} aria-hidden />
                       <span className="min-w-0">
                         <span className="block truncate font-semibold">{task.name}</span>
-                        <span className="block text-xs text-muted-foreground">{at("pdSubtasks", { n: task.subtasks.length })}</span>
+                        <span className="block text-xs text-muted-foreground">{task.subtasks.length === 1 ? at("pdSubtask1") : at("pdSubtasks", { n: task.subtasks.length })}</span>
                       </span>
                     </span>
                     <Hours actual={task.actual} budget={task.budget} fmt={fmt} />
@@ -299,7 +303,7 @@ export default function ProjectsView() {
 type At = (key: string, vars?: Record<string, string | number>) => string
 
 function Legend({ at }: { at: At }) {
-  const items: [Level, string][] = [["green", "1–74%"], ["yellow", "75–90%"], ["red", "91%+"]]
+  const items: [Level, string][] = [["yellow", "75–90%"], ["orange", "91–99%"], ["red", "100%+"]]
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       {at("pdLegend")}:

@@ -184,7 +184,7 @@ export async function submitDraft() {
   useDemo.getState().mutate(s => {
     s.timeOff.requests.unshift(r)
     s.timeOff.lastUpdated = nowTs()
-    if (r.manager) notifyPerson(s, r.manager, "timeoff", "ntTimeOffSubmitted", { who: owner, type: r.type, start: r.start, end: r.end })
+    if (r.manager) notifyPerson(s, r.manager, "to_new", "ntTimeOffSubmitted", { who: owner, type: r.type, start: r.start, end: r.end })
   })
   if (ui().owner !== owner) return
   patch({ busy: false, confirmed: id, balance: null, screen: "confirmation" })

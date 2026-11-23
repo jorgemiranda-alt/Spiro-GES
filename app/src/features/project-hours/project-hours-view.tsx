@@ -10,10 +10,10 @@ import { Highlightable, JourneyTags, PageHeader } from "@/components/app/common"
 import { LayoutToggle } from "@/components/app/layout-toggle"
 import { MetaTag, Notice, StatusPill, rowTone } from "@/components/app/status"
 import { WeekNav } from "@/components/app/week-nav"
-import { OTHER_TIME, PERSONAS, PROJECTS } from "@/data/reference-data"
+import { LABOR, OTHER_TIME, PERSONAS, PROJECTS } from "@/data/reference-data"
 import { fmtClock, fmtDay, fmtDayShort, fmtH, fmtWeekday, hm, parseYmd, periodDays, periodKey, todayStr } from "@/lib/dates"
 import { assigned, openOn, tasksFor, gridValidate, gridWeekOf, hiddenCount, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
-import { useT } from "@/lib/i18n"
+import { appText, useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { EmployeeSwitcher, useActingFor } from "@/components/app/employee-switcher"
 import { useDemo } from "@/store/store"
@@ -164,6 +164,13 @@ function byProject(rows: GridRow[]) {
 }
 
 /** Text label, not color alone, so billable and non-billable read the same for everyone. */
+/** Non-billable time is charged to the employee's own department / cost center, i.e. their UKG primary labor account (DEC-057). */
+function DeptNote() {
+  const { at } = useT()
+  const loc = LABOR.byPersona[useDemo(st => st.s.persona)]?.location
+  return <>{at("nbCharged", { dept: loc ?? "—" })}</>
+}
+
 const BillTag = ({ proj }: { proj: string }) => PROJECTS[proj].nonBill
   ? <span className="ml-2 inline-flex rounded-full border border-dashed px-2 py-0.5 align-middle text-xs font-medium text-muted-foreground">Non-billable</span>
   : null
@@ -233,7 +240,7 @@ function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { ro
               <tr key={`${proj}-head`} data-project={proj} className="border-t outline-none">
                 <th scope="rowgroup" colSpan={cols.length + 2} className="sticky left-0 bg-card px-4 pt-3 pb-1 text-left font-semibold">
                   <div className="flex items-center justify-between gap-3">
-                    <span>{proj === OTHER_TIME ? PROJECTS[proj].name : <>{proj} <span className="font-normal text-muted-foreground">{PROJECTS[proj].name}</span></>}<BillTag proj={proj} /></span>
+                    <span>{proj === OTHER_TIME ? PROJECTS[proj].name : <>{proj} <span className="font-normal text-muted-foreground">{PROJECTS[proj].name}</span></>}<BillTag proj={proj} />{PROJECTS[proj].nonBill && <span className="block text-xs font-normal text-muted-foreground"><DeptNote /></span>}</span>
                     <ShowSwitch proj={proj} total={total} inline />
                   </div>
                   <StageNote proj={proj} lines={lines} days={days} />
@@ -244,7 +251,7 @@ function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { ro
                   <th scope="row" className="sticky left-0 z-10 bg-card py-1.5 pr-4 pl-7 text-left align-middle font-normal">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <TaskSelect row={r} siblings={lines} editable={editable(r)} invalid={v.badTask.has(r.id)} />
-                      {r.status !== "Draft" && r.status !== "Recorded" && <StatusPill tone={rowTone(r.status)}>{r.status}</StatusPill>}
+                      {r.status !== "Draft" && r.status !== "Recorded" && <StatusPill tone={rowTone(r.status)}>{r.auto ? appText(lang, "phAutoApproved") : r.status}</StatusPill>}
                       <span className="ml-auto"><RemoveLineButton row={r} editable={editable(r)} /></span>
                     </div>
                     {r.note && <p className="mt-1.5 text-xs text-destructive"><b>Note from approver:</b> {r.note}</p>}
@@ -294,7 +301,7 @@ function ModernCards({ rows, days, editable, v, onHours, locked, onOther }: { ro
               <span className={cn("mt-2 size-2 shrink-0 rounded-full", total ? "bg-success" : "bg-input")} aria-hidden />
               <div className="min-w-0 flex-1">
                 <h3 className="text-[15px] leading-snug font-semibold">{proj === OTHER_TIME ? p.name : <><span className="tabular-nums">{proj}</span> · {p.name}</>}<BillTag proj={proj} /></h3>
-                <p className="truncate text-sm text-muted-foreground">{p.nonBill ? "Meetings, training, admin · not billed" : [p.client, p.show !== "—" && p.show].filter(Boolean).join(" · ")}</p>
+                <p className="truncate text-sm text-muted-foreground">{p.nonBill ? <DeptNote /> : [p.client, p.show !== "—" && p.show].filter(Boolean).join(" · ")}</p>
               </div>
               <ShowSwitch proj={proj} total={total} />
             </div>
@@ -309,7 +316,7 @@ function ModernCards({ rows, days, editable, v, onHours, locked, onOther }: { ro
                     <div className="flex min-w-0 flex-1 items-center gap-1.5">
                       <TaskSelect row={r} siblings={lines} editable={ed} invalid={v.badTask.has(r.id)} quiet />
                       {/* Draft and Recorded (salaried time needs no approval) say nothing new, so only a decision earns a pill. */}
-                      {r.status !== "Draft" && r.status !== "Recorded" && <StatusPill tone={rowTone(r.status)}>{r.status}</StatusPill>}
+                      {r.status !== "Draft" && r.status !== "Recorded" && <StatusPill tone={rowTone(r.status)}>{r.auto ? appText(lang, "phAutoApproved") : r.status}</StatusPill>}
                     </div>
                     <div className="-mr-2 flex shrink-0 items-center gap-1">
                       <output className="text-sm font-medium tabular-nums">{fmtH(rowTotal(r.h), lang)} h</output>
@@ -395,9 +402,8 @@ export default function ProjectHoursView() {
   const copyLastWeek = () => {
     const prev = s.grid[emp]?.[periodKey(off - 1)]
     if (!prev) { toast(at("copyNoLastWeek")); return }
-    let added = 0, skipped = 0, closedDays = 0
-    // Days the project is closed for hours (left Forecast, DEC-048) are left empty.
-    const copyH = (r: GridRow) => r.h.map((h, i) => { if (openOn(r.proj, days[i])) return h; if (h !== "") closedDays++; return "" })
+    let added = 0, skipped = 0
+    // Copies the project/task lines only; hours start empty (user enters them).
 
     mutate(x => {
       const pk = periodKey(off)
@@ -409,16 +415,12 @@ export default function ProjectHoursView() {
         if (!PROJECTS[r.proj].active || (!PROJECTS[r.proj].nonBill && !assigned(x as typeof s, emp).includes(r.proj))) { skipped++; return }
         // Match the task line too, so each task copies onto its own line.
         const existing = week.rows.find(y => y.proj === r.proj && !y.archived && (y.task === r.task || !y.task))
-        if (existing) {
-          if (existing.h.some(h => h !== "") || existing.status !== "Draft") return
-          existing.h = copyH(r); existing.task = existing.task || r.task; existing.unsent = true
-        } else {
-          week.rows.push({ id: `r${++x.seq}`, proj: r.proj, task: r.task, h: copyH(r), status: "Draft", note: "", archived: false, unsent: true })
-        }
+        if (existing) return
+        week.rows.push({ id: `r${++x.seq}`, proj: r.proj, task: r.task, h: r.h.map(() => ""), status: "Draft", note: "", archived: false, unsent: true })
         added++
       })
     })
-    toast.success([at("copiedRows", { n: added }), skipped ? at("copiedSkipped", { n: skipped }) : "", closedDays ? at("copiedClosed", { n: closedDays }) : ""].filter(Boolean).join(" "))
+    toast.success([at("copiedRows", { n: added }), skipped ? at("copiedSkipped", { n: skipped }) : ""].filter(Boolean).join(" "))
   }
 
   const isSal = P.type === "salary"

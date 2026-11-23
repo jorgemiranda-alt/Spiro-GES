@@ -55,3 +55,6 @@ export const fmtClock = (t: string, lang: string) => {
   d.setHours(h, m, 0, 0)
   return d.toLocaleTimeString(locale(lang), { hour: "2-digit", minute: "2-digit" })
 }
+
+/** The seven days of the week that starts on `start` (a period key). */
+export const periodDaysFrom = (start: string) => [...Array(7)].map((_, i) => ymd(addDays(parseYmd(start), i)))

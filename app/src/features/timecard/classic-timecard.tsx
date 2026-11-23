@@ -95,7 +95,7 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
             )}
           </th>
           <td className="px-1 py-1">
-            {s && inP && (
+            {s?.missingIn ? <MissedPill type="IN" date={d.date} after={s.out!.t} locked={locked} className="ml-2" /> : s && inP && (
               <Cell label={`${punchLabel(inP)} ${fmtClock(s.in.t, lang)}. Open punch details`} details={punchDetails(inP)}>
                 {fmtClock(s.in.t, lang)}
                 {s.in.kind === "Break end" && <span className="text-xs text-muted-foreground">(brk)</span>}
@@ -193,7 +193,7 @@ function ClassicDayList({ days, locked }: { days: Day[]; locked: boolean }) {
               {d.segs.map((s, i) => (
                 <li key={i} className="flex items-start gap-3 px-4 py-2">
                   <div className="flex w-[78px] shrink-0 flex-col text-sm font-medium tabular-nums">
-                    <span>{fmtClock(s.in.t, lang)}</span>
+                    {s.missingIn ? <span className="text-destructive">{t("missedIn")}</span> : <span>{fmtClock(s.in.t, lang)}</span>}
                     {s.out ? <span className="text-muted-foreground">{fmtClock(s.out.t, lang)}</span> : <span className={s.live ? "text-success" : "text-destructive"}>{s.live ? "now" : t("missed")}</span>}
                   </div>
                   <div className="min-w-0 flex-1 text-sm">
@@ -202,6 +202,7 @@ function ClassicDayList({ days, locked }: { days: Day[]; locked: boolean }) {
                       <span className="truncate">{s.proj ? `${s.proj} · ${PROJECTS[s.proj]?.name || ""}` : t("noProject")}</span>
                     </div>
                     {s.missing && <MissedPill date={d.date} after={s.in.t} locked={locked} className="my-1" />}
+                    {s.missingIn && <MissedPill type="IN" date={d.date} after={s.out!.t} locked={locked} className="my-1" />}
                     <div className="text-xs text-muted-foreground">{[s.task, s.in.kind === "Break end" ? "after break" : s.in.kind === "Transfer" ? t("transfer") : ""].filter(Boolean).join(" · ")}</div>
                   </div>
                   <div className="shrink-0 text-sm tabular-nums text-muted-foreground">{s.hours ? `${fmtH(s.hours, lang)} h` : ""}</div>

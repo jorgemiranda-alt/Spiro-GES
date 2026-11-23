@@ -16,7 +16,9 @@ import { ModernTimecard } from "./modern-timecard"
 import { isPunchBased } from "./punch-day"
 import { isManager } from "@/features/time-off/time-off-model"
 import { EmployeeSwitcher, useActingFor } from "@/components/app/employee-switcher"
-import { MissedPunchForm, MyMissedPunches, RequestMissedPunchButton } from "@/features/missed-punch/request-panel"
+import { HoursRequestCard } from "./hours-request"
+import { isHourly } from "@/features/project-hours/hours-approval"
+import { MissedPunchForm, MyMissedPunches, PunchGapsCard } from "@/features/missed-punch/request-panel"
 
 export default function TimecardView() {
   const s = useDemo(st => st.s)
@@ -27,8 +29,9 @@ export default function TimecardView() {
   const modern = s.settings.layout === "modern"
   const forName = useActingFor()
   const [manage, setManage] = useState(false)
+  const submit = !forName && !isManager(emp) && isHourly(emp) && <HoursRequestCard />
 
-  const actions = <div className="flex flex-wrap items-center gap-2">{!modern && <Button variant="outline" size="sm" onClick={() => setManage(true)}><Eye /> {at("manageProjects")}</Button>}<RequestMissedPunchButton /><LayoutToggle /></div>
+  const actions = <div className="flex flex-wrap items-center gap-2">{!modern && <Button variant="outline" size="sm" onClick={() => setManage(true)}><Eye /> {at("manageProjects")}</Button>}<LayoutToggle /></div>
   const weekNav = (
     <WeekNav
       min={-1}
@@ -72,12 +75,18 @@ export default function TimecardView() {
         </>
       )}
       {modern ? (
-        <ModernTimecard key={`${emp}-${s.period}`} emp={emp} days={days} locked={locked} />
+        <>
+          <ModernTimecard key={`${emp}-${s.period}`} emp={emp} days={days} locked={locked} />
+          {submit}
+          {!forName && <PunchGapsCard />}
+        </>
       ) : (
         <>
           {locked && <Notice tone="success">This timecard is approved and read-only.</Notice>}
           <ClassicTimecard emp={emp} days={days} locked={locked} />
+          {!forName && <PunchGapsCard />}
           <TimecardTotals days={days} />
+          {submit}
           <p className="hidden text-sm text-muted-foreground sm:block lg:hidden">Swipe the table sideways to see every column.</p>
         </>
       )}

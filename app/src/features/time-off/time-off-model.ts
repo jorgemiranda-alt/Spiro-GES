@@ -2,7 +2,8 @@
    Configuration, balances and requests are synthetic sample data. */
 import type { Draft } from "immer"
 import { create } from "zustand"
-import { orgName, TO_DURATION, TO_SAMPLE, type TimeOffType } from "@/data/time-off"
+import { balanceTypes, leaveQty, leaveUnit, orgName, TO_DURATION, TO_SAMPLE, type TimeOffType } from "@/data/time-off"
+import { PERSONAS, type PersonaId } from "@/data/reference-data"
 import { addDays, locale, nowTs, parseYmd, todayStr, ymd } from "@/lib/dates"
 import { toText } from "@/lib/i18n"
 import { notifyPerson } from "@/lib/notifications"
@@ -82,7 +83,7 @@ export const clearedFilters = { filter: "all", typeFilter: "all", employeeFilter
 
 export const toType = (id: string): TimeOffType | undefined => TO_SAMPLE.types.find(x => x.id === id)
 export const eligibleTypes = (emp: string) => TO_SAMPLE.types.filter(t => TO_SAMPLE.employees[emp]?.types.includes(t.id))
-export const personName = (id: string) => TO_SAMPLE.employees[id]?.name || TO_SAMPLE.managers[id] || orgName(id) || id
+export const personName = (id: string) => PERSONAS[id as PersonaId]?.name || TO_SAMPLE.employees[id]?.name || TO_SAMPLE.managers[id] || orgName(id) || id
 export const managerName = (id: string) => TO_SAMPLE.managers[id] || id
 /** In this sample only Oliver manages employees who are demo personas. */
 export const isManager = (persona: string) => persona === "oliver"
@@ -179,7 +180,7 @@ const notifyDraft = (s: Draft<DemoState>, r: TimeOffRequest) => {
   s.timeOff.notifications.unshift({ id: r.id, emp: r.emp, status: r.status, reason: r.history[r.history.length - 1]?.reason || "", at: r.updated })
   // New requests go to the manager; decisions go back to the employee.
   const to = r.status === "Submitted" ? r.manager : r.emp
-  if (to) notifyPerson(s, to, "timeoff", `ntTimeOff${r.status}`, { who: r.emp, type: r.type, start: r.start, end: r.end })
+  if (to) notifyPerson(s, to, r.status === "Submitted" ? "to_new" : r.status === "Cancelled" ? "to_cancel" : "to_decision", `ntTimeOff${r.status}`, { who: r.emp, type: r.type, start: r.start, end: r.end })
 }
 export { notifyDraft as notify }
 
@@ -197,4 +198,10 @@ export function applyRules(at = Date.now()) {
     })
   })
   return true
+}
+
+/** Leave amounts in the unit the viewer's region uses (days, or hours in the US and the Netherlands), following the demo's region preview. */
+export function useLeave() {
+  const region = useDemo(st => st.s.settings.leaveRegion)
+  return { lq: (emp: string, h: number) => leaveQty(emp, h, region), lu: (emp: string) => leaveUnit(emp, region), types: (emp: string) => balanceTypes(emp, region) }
 }

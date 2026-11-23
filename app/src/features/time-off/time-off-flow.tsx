@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { useLeave } from "./time-off-model"
 import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, Loader2, Users } from "lucide-react"
 import { JourneyTags } from "@/components/app/common"
 import { Button } from "@/components/ui/button"
@@ -247,6 +248,7 @@ export function RequestForm({ draft }: { draft: TimeOffDraft }) {
 export function ReviewStep({ draft }: { draft: TimeOffDraft }) {
   const { tt, lang } = useT()
   const persona = useDemo(st => st.s.persona)
+  const { lq, lu, types } = useLeave()
   const busy = useTimeOffUI(st => st.ui.busy)
   const balance = useTimeOffUI(st => st.ui.balance)
   const manager = TO_SAMPLE.managers[TO_SAMPLE.employees[persona]?.manager] || ""
@@ -264,12 +266,12 @@ export function ReviewStep({ draft }: { draft: TimeOffDraft }) {
           </Facts>
         </div>
         <aside className="space-y-4">
-          <div className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+          {types(persona).includes(draft.type) && <div className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
             <h2 className="flex items-center gap-2 text-base font-semibold">{tt("balance")} <JourneyTags ids="TO-01" /></h2>
             {balance ? (
               <>
                 <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
-                  {balance.amount.toLocaleString(locale(lang))} <span className="text-base font-medium text-muted-foreground">{tt(balance.unit)}</span>
+                  {lq(persona, balance.amount).toLocaleString(locale(lang))} <span className="text-base font-medium text-muted-foreground">{tt(lu(persona)).toLowerCase()}</span>
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">{tt("asOf", { time: fmtWhen(balance.at, lang) })}</p>
               </>
@@ -279,7 +281,7 @@ export function ReviewStep({ draft }: { draft: TimeOffDraft }) {
                 <p className="text-sm">{tt("balanceHelp")}</p>
               </div>
             )}
-          </div>
+          </div>}
           {/* Desktop: actions sit under the balance, matching the request step. */}
           <div className="hidden flex-col gap-2 lg:flex">
             <Button size="lg" onClick={() => void submitDraft()} disabled={busy}>

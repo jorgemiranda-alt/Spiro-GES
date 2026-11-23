@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
-import type { ColorScheme } from "@/store/types"
+import type { ColorScheme, LeaveRegion } from "@/store/types"
 import { useUI } from "@/store/ui"
 import { ResponsivePanel } from "./responsive-panel"
 import { LayoutToggle } from "./layout-toggle"
@@ -127,11 +127,32 @@ export function SettingsPanel() {
           {at("dsDupHelp")}
         </ToggleRow>
       </div>
+      <section className="space-y-2 py-4">
+        <h3 className="text-sm font-semibold">{at("dsRegion")}</h3>
+        <p className="text-sm text-muted-foreground">{at("dsRegionHelp")}</p>
+        <div role="radiogroup" aria-label={at("dsRegion")} className="grid gap-1 rounded-xl bg-secondary p-1 sm:inline-flex">
+          {([undefined, "EMEA", "NL"] as (LeaveRegion | undefined)[]).map(v => (
+            <button
+              key={v ?? "ukg"}
+              type="button"
+              role="radio"
+              aria-checked={settings.leaveRegion === v}
+              onClick={() => setSetting("leaveRegion", v)}
+              className={cn(
+                "min-h-11 rounded-[10px] px-3 text-left text-sm font-medium outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 sm:min-h-9",
+                settings.leaveRegion === v ? "bg-card text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {at(v === "EMEA" ? "dsRegionEmea" : v === "NL" ? "dsRegionNl" : "dsRegionUkg")}
+            </button>
+          ))}
+        </div>
+      </section>
       <TimeOffDemoSettings />
       <section className="mt-3 rounded-xl bg-muted p-4 text-sm">
         <h3 className="mb-1.5 font-semibold">{at("dsPaths")}</h3>
         <ol className="list-decimal space-y-1 pl-4 text-muted-foreground">
-          {["dsPath1", "dsPath2", "dsPath3", "dsPath4", "dsPath5"].map(k => <li key={k}>{at(k)}</li>)}
+          {["dsPath1", "dsPath2", "dsPath3", "dsPath4"].map(k => <li key={k}>{at(k)}</li>)}
         </ol>
       </section>
     </ResponsivePanel>

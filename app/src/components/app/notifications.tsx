@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PERSONAS, type PersonaId } from "@/data/reference-data"
 import { fmtClock, fmtDay, locale, todayStr } from "@/lib/dates"
 import { useT } from "@/lib/i18n"
-import { emailFor, inboxFor, NOTIFY_KINDS, prefsFor, unreadCount } from "@/lib/notifications"
+import { ALWAYS_ON, CATALOG, emailFor, inboxFor, NOTIFY_KINDS, type NotifyId, prefsFor, unreadCount } from "@/lib/notifications"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
 import type { InboxItem, NotifyChannels } from "@/store/types"
@@ -25,11 +25,15 @@ function useMessage() {
   const { lang, at, t } = useT()
   return (n: InboxItem) => {
     const v = { ...n.vars }
-    if (n.kind === "punch") {
+    if (n.kind === "punch" && v.date) { // the weekly check has no punch details
       v.who = personName(String(v.who))
       v.punch = t(PUNCH_LABEL_KEY[v.punch as PunchType])
       v.date = fmtDay(String(v.date), lang)
       v.time = fmtClock(String(v.time), lang)
+    }
+    if (n.kind === "project") {
+      if (v.date) v.date = fmtDay(String(v.date), lang)
+      if (v.week) v.week = fmtDay(String(v.week), lang)
     }
     if (n.kind === "timeoff") {
       v.type = typeLabel(lang, String(v.type))
@@ -42,7 +46,7 @@ function useMessage() {
 
 /** Where a notification leads: managers review missed punches; employees see them on their timecard. */
 const targetOf = (n: InboxItem): ViewId =>
-  n.kind === "timeoff" ? "timeoff" : n.kind === "punch" ? (n.key === "ntPunchSubmitted" ? "approvals" : "timecard") : "projects"
+  n.kind === "timeoff" ? "timeoff" : n.kind === "punch" ? (["ntPunchSubmitted", "ntPunchWeeklyMgr", "ntPunchDigest", "ntPunchReminder"].includes(n.key) ? "approvals" : "timecard") : n.key === "ntHoursRequested" ? "approvals" : n.key.startsWith("ntReq") ? "timecard" : "projects"
 
 const toDate = (ts: string) => new Date(ts.replace(" ", "T"))
 
@@ -152,11 +156,12 @@ function NotificationCenter({ onNavigate, className }: { onNavigate: () => void;
     onNavigate()
     go(targetOf(n))
   }
-  const setPref = (kind: InboxItem["kind"], channel: keyof NotifyChannels, on: boolean) => mutate(x => {
+  const setPref = (id: NotifyId, channel: keyof NotifyChannels, on: boolean) => mutate(x => {
     x.notifyPrefs ||= {}
     x.notifyPrefs[emp] ||= {}
-    x.notifyPrefs[emp][kind] = { ...prefsFor(x, emp, kind), [channel]: on }
+    x.notifyPrefs[emp][id] = { ...prefsFor(x, emp, id), [channel]: on }
   })
+  const isManager = PERSONAS[emp as PersonaId].type === "approver"
 
   const row = (n: InboxItem) => {
     const Icon = n.kind === "timeoff" ? CalendarDays : n.kind === "punch" ? ClockAlert : FolderKanban
@@ -222,13 +227,23 @@ function NotificationCenter({ onNavigate, className }: { onNavigate: () => void;
             <span /><span className="text-center">{at("ntInApp")}</span><span className="text-center">{at("ntEmail")}</span>
           </div>
           {NOTIFY_KINDS.map(kind => {
-            const pref = prefsFor(s, emp, kind)
-            const label = at(kind === "timeoff" ? "ntKindTimeoff" : kind === "punch" ? "ntKindPunch" : "ntKindProject")
+            const rows = CATALOG.filter(c => c.kind === kind && (isManager || c.who === "employee"))
+            if (!rows.length) return null
             return (
-              <div key={kind} className="grid min-h-13 grid-cols-[minmax(0,1fr)_64px_64px] items-center gap-2 border-b px-4 py-2 last:border-b-0">
-                <span className="text-sm font-medium">{label}</span>
-                <span className="flex justify-center"><Switch checked={pref.app} onCheckedChange={v => setPref(kind, "app", v)} aria-label={`${label}: ${at("ntInApp")}`} /></span>
-                <span className="flex justify-center"><Switch checked={pref.email} onCheckedChange={v => setPref(kind, "email", v)} aria-label={`${label}: ${at("ntEmail")}`} /></span>
+              <div key={kind} className="border-b last:border-b-0">
+                <h3 className="bg-muted/30 px-4 pt-2.5 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{at(kind === "timeoff" ? "ntKindTimeoff" : kind === "punch" ? "ntKindPunch" : "ntKindProject")}</h3>
+                {rows.map(c => {
+                  const pref = prefsFor(s, emp, c.id)
+                  // Required alerts keep at least one channel on (DEC-042); the weekly missed-punch summary keeps in-app on (DEC-052).
+                  const lock = (ch: keyof NotifyChannels) => (c.id === ALWAYS_ON && ch === "app") || (!c.mute && pref[ch] && !pref[ch === "app" ? "email" : "app"])
+                  return (
+                    <div key={c.id} className="grid min-h-12 grid-cols-[minmax(0,1fr)_64px_64px] items-center gap-2 px-4 py-2">
+                      <span className="text-sm">{c.label}{c.id === ALWAYS_ON ? <span className="block text-xs text-muted-foreground">{at("ntAlwaysOn")}</span> : !c.mute && <span className="block text-xs text-muted-foreground">Required: stays on in at least one channel</span>}</span>
+                      <span className="flex justify-center"><Switch checked={pref.app} disabled={lock("app")} onCheckedChange={v => setPref(c.id, "app", v)} aria-label={`${c.label}: ${at("ntInApp")}`} /></span>
+                      <span className="flex justify-center"><Switch checked={pref.email} disabled={lock("email")} onCheckedChange={v => setPref(c.id, "email", v)} aria-label={`${c.label}: ${at("ntEmail")}`} /></span>
+                    </div>
+                  )
+                })}
               </div>
             )
           })}

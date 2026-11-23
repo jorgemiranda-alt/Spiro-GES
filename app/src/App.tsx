@@ -13,7 +13,6 @@ const views: Record<ViewId, React.LazyExoticComponent<() => React.ReactElement>>
   punch: lazy(() => import("@/features/punch/punch-view")),
   timecard: lazy(() => import("@/features/timecard/timecard-view")),
   grid: lazy(() => import("@/features/project-hours/project-hours-view")),
-  kiosk: lazy(() => import("@/features/kiosk/kiosk-view")),
   journeys: lazy(() => import("@/features/journeys/journeys-view")),
   timeoff: lazy(() => import("@/features/time-off/time-off-view")),
   projects: lazy(() => import("@/features/projects/projects-view")),
@@ -39,7 +38,7 @@ export default function App() {
   )
   return (
     <TooltipProvider delayDuration={300}>
-      {view === "kiosk" ? content : <AppShell>{content}</AppShell>}
+      <AppShell>{content}</AppShell>
       <SettingsPanel />
       <Toaster position={mobile ? "top-center" : "bottom-right"} closeButton richColors={false} />
     </TooltipProvider>

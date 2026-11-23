@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { useLeave } from "./time-off-model"
 import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -21,6 +22,7 @@ const CHIP_TONE: Record<TimeOffRequest["status"], string> = {
 
 /** A request in a day cell: opens its summary in place, with the decision the viewer can take. */
 function RequestChip({ r, label }: { r: TimeOffRequest; label: string }) {
+  const { lq, lu } = useLeave()
   const { tt, lang } = useT()
   const persona = useDemo(st => st.s.persona)
   const [open, setOpen] = useState(false)
@@ -29,7 +31,7 @@ function RequestChip({ r, label }: { r: TimeOffRequest; label: string }) {
   const act = (fn: () => void) => { setOpen(false); fn() }
   // The requester and managers see the balance (DEC-028); colleagues don't.
   const bal = (mine || isManager(persona)) ? balancesFor(r.emp)[r.type] : undefined
-  const hrs = (n: number) => `${n.toLocaleString(locale(lang))} ${tt(bal?.unit || "hours").toLowerCase()}`
+  const hrs = (n: number) => `${lq(r.emp, n).toLocaleString(locale(lang))} ${tt(lu(r.emp)).toLowerCase()}`
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>

@@ -1,10 +1,11 @@
 import { useState } from "react"
+import { useLeave } from "@/features/time-off/time-off-model"
 import { CalendarDays, CalendarPlus, ChevronRight, ClockAlert, Info, Users, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { VIEW_ICONS } from "@/components/app/common"
 import { StatusPill, type Tone } from "@/components/app/status"
 import { PERSONAS, PROJECTS, type ViewId } from "@/data/reference-data"
-import { balancesFor, TO_SAMPLE } from "@/data/time-off"
+import { balancesFor } from "@/data/time-off"
 import { locale, parseYmd, todayStr, ymd } from "@/lib/dates"
 import { assigned, burn } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
@@ -18,8 +19,8 @@ import { teamQueue as punchQueue } from "@/features/missed-punch/missed-punch-mo
 
 type BudgetState = "over" | "near" | "watch" | "within"
 // Green 1–74% of estimate, yellow 75–90%, red 91% and up (same thresholds as the project dashboard).
-const STATE_TONE: Record<BudgetState, Tone> = { over: "danger", near: "danger", watch: "warning", within: "success" }
-const BAR: Record<BudgetState, string> = { over: "bg-destructive", near: "bg-destructive", watch: "bg-amber-400", within: "bg-success" }
+const STATE_TONE: Record<BudgetState, Tone> = { over: "danger", near: "warning", watch: "warning", within: "neutral" }
+const BAR: Record<BudgetState, string> = { over: "bg-destructive", near: "bg-orange-500", watch: "bg-yellow-400", within: "bg-muted-foreground/50" }
 
 function Track({ pct, state, label }: { pct: number; state: BudgetState; label: string }) {
   return (
@@ -59,7 +60,7 @@ export default function HomeView() {
   }
   const teamQueue = s.timeOff.requests.filter(r => r.manager === emp && r.emp !== emp && r.status === "Submitted")
 
-  const entry: ViewId = P.views.includes("punch") ? "punch" : P.views.includes("grid") ? "grid" : "kiosk"
+  const entry: ViewId = P.views.includes("punch") ? "punch" : P.views.includes("grid") ? "grid" : "timeoff"
   const actions: { key: string; icon: LucideIcon; label: string; detail?: string; primary?: boolean; onClick: () => void }[] = manager
     ? [{ key: "team", icon: Users, label: `${t("timeoff")} · ${tt("team")}`, detail: `${teamQueue.length} ${ht("requestsWaiting")}`, primary: true, onClick: () => openTimeOff({ scope: "team", filter: "Submitted" }) },
         { key: "approvals", icon: ClockAlert, label: at("ntKindPunch"), detail: at("mpWaitingN", { n: punchQueue(s).length }), onClick: () => go("approvals") }]
@@ -69,7 +70,8 @@ export default function HomeView() {
         ...(P.views.includes("timecard") ? [{ key: "timecard", icon: VIEW_ICONS.timecard, label: t("viewTc"), onClick: () => go("timecard") }] : []),
       ]
 
-  const eligible = new Set(TO_SAMPLE.employees[emp]?.types || [])
+  const { lu, types } = useLeave()
+  const eligible = new Set(types(emp))
   const balances = Object.entries(balancesFor(emp)).filter(([type]) => eligible.has(type))
   const now = parseYmd(todayStr())
   const periodStart = new Date(now.getFullYear(), now.getMonth(), 1), periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
@@ -220,7 +222,7 @@ export default function HomeView() {
               <ul className="mt-3 space-y-1">
                 {balances.map(([type, b]) => (
                   <li key={type}>
-                    <BalanceBar emp={emp} type={type} label={tt(type)} amount={b.amount} allowance={b.allowance} unit={tt(b.unit)} />
+                    <BalanceBar emp={emp} type={type} label={tt(type)} amount={b.amount} allowance={b.allowance} unit={tt(lu(emp)).toLowerCase()} />
                   </li>
                 ))}
               </ul>

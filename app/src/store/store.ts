@@ -7,6 +7,7 @@ import {
   assigned, gridValidate, gridWeekOf, tasksFor, laborDefaults, laborKey, liveState, num, buildPeriod, HIDE_AHEAD_DAYS,
 } from "@/lib/engine"
 import { appText, translate } from "@/lib/i18n"
+import { autoDue } from "@/lib/hours-rule"
 import { load, persist, seed, STORE_KEY } from "./seed"
 import type { DemoState, GridWeek, Labor, ModernEntry, Punch, PunchType, Settings, TimecardLayout } from "./types"
 
@@ -331,10 +332,11 @@ export const useDemo = create<Store>((set, get) => {
           r.unsent = false
           r.status = isSal ? "Recorded" : "Submitted"
           r.note = ""
+          r.auto = false
           if (!isSal) {
             const a = x.approvals.find(y => y.rowId === r.id)
-            if (a) Object.assign(a, { days: dayHours, hours: hrs, task: r.task, status: "Pending", note: "" })
-            else x.approvals.push({ id: `a${++x.seq}`, emp, empName: PERSONAS[emp].name, period: periodKey(x.period), proj: r.proj, task: r.task, days: dayHours, hours: hrs, src: "Grid", status: "Pending", note: "", edited: null, rowId: r.id })
+            if (a) Object.assign(a, { days: dayHours, hours: hrs, task: r.task, status: "Pending", note: "", due: autoDue(), auto: false })
+            else x.approvals.push({ id: `a${++x.seq}`, emp, empName: PERSONAS[emp].name, period: periodKey(x.period), proj: r.proj, task: r.task, days: dayHours, hours: hrs, src: "Grid", status: "Pending", note: "", edited: null, rowId: r.id, due: autoDue() })
           }
         })
         if (n) {
