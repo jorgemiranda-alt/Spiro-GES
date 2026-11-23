@@ -86,7 +86,7 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
             isToday && "bg-primary-soft/50",
           )}
         >
-          <th scope="row" className={cn("sticky left-0 z-10 w-36 px-3 py-1 text-left align-middle font-medium whitespace-nowrap", isToday ? "bg-[color-mix(in_oklab,var(--primary-soft)_50%,var(--card))]" : weekend ? "bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))]" : "bg-card")}>
+          <th scope="row" className={cn("sticky left-0 z-10 h-13 w-36 px-3 py-1 text-left align-middle font-medium whitespace-nowrap", isToday ? "bg-[color-mix(in_oklab,var(--primary-soft)_50%,var(--card))]" : weekend ? "bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))]" : "bg-card")}>
             {first && (
               <span className="flex items-center gap-2">
                 {fmtDay(d.date, lang)}
@@ -105,6 +105,7 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
           <td className="px-1 py-1">
             {s && (
               <Cell
+                className="max-w-64 min-w-40"
                 label={`Transfer details: ${transferLabel}`}
                 details={{
                   title: "Transfer details",

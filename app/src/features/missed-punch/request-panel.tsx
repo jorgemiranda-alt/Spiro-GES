@@ -32,8 +32,8 @@ export function MissedPill({ date, after, locked, className, type = "OUT" }: { d
   if (pending) return <StatusPill tone="warning" className={className}>{at("mpRequested")} · {fmtClock(pending.time, lang)}</StatusPill>
   if (locked) return <StatusPill tone="danger" className={className}>{t(type === "IN" ? "missedIn" : "missed")}</StatusPill>
   return (
-    <span className={cn("inline-flex items-center gap-2 whitespace-nowrap", className)}>
-      <span className="text-sm font-medium text-destructive">{t(type === "IN" ? "missedIn" : "missed")}</span>
+    <span className={cn("inline-flex flex-wrap items-center gap-x-2 gap-y-1", className)}>
+      <span className="text-sm font-medium whitespace-nowrap text-destructive">{t(type === "IN" ? "missedIn" : "missed")}</span>
       <Button size="sm" variant="outline" className="h-8 border-destructive/40 text-destructive hover:bg-destructive hover:text-white" onClick={() => show(gap ? { gap } : { date, type, after })}>
         <ClockAlert /> {at("mpFix")}
       </Button>
