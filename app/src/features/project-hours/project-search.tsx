@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react"
-import { ChevronDown, Eye, EyeOff, Plus, Search, X } from "lucide-react"
+import { ChevronDown, Plus, Search, X } from "lucide-react"
+import { Switch } from "@/components/ui/switch"
 import { toast } from "sonner"
 import { StatusPill } from "@/components/app/status"
 import { Button } from "@/components/ui/button"
@@ -71,6 +72,8 @@ export function ProjectSearch({ emp, isShown, onAdd, className }: { emp: string;
   const listOpen = open
   const current = Math.min(active, Math.max(results.length - 1, 0))
 
+  // Assigned but never on any of this person's weeks: a new assignment to add from here.
+  const isNew = (code: string) => !Object.values(s.grid[emp] || {}).some(w => w.rows.some(r => r.proj === code))
   const stateOf = (code: string): "shown" | "hidden" | "away" =>
     isShown(code) ? "shown" : isHidden(s, emp, code) ? "hidden" : "away"
 
@@ -203,25 +206,24 @@ export function ProjectSearch({ emp, isShown, onAdd, className }: { emp: string;
                   <div className="font-semibold tabular-nums">{code}</div>
                   <div className="truncate text-sm text-muted-foreground">{p.name}</div>
                 </div>
-                {st === "shown" && (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={at("hideProject", { code })}
-                    onClick={e => { e.stopPropagation(); setHidden(code, true); toast(at("projHiddenToast", { code }), { action: { label: "Undo", onClick: () => setHidden(code, false) } }) }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    <EyeOff className="size-3.5" aria-hidden /> {at("hide")}
-                  </button>
-                )}
-                {st === "hidden" && (
-                  <span className="inline-flex shrink-0 items-center gap-2">
-                    <StatusPill tone="neutral" icon={false}>{at("hidden")}</StatusPill>
-                    <span className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs font-medium text-primary"><Eye className="size-3.5" aria-hidden /> {at("unhide")}</span>
+                {st !== "away" && (
+                  // Quick hide / unhide toggle; the click stays on the toggle instead of picking the row.
+                  <span className="inline-flex shrink-0 items-center gap-2 text-xs font-medium text-muted-foreground" onClick={e => e.stopPropagation()}>
+                    {at("hide")}
+                    <Switch
+                      tabIndex={-1}
+                      checked={st === "hidden"}
+                      aria-label={at(st === "hidden" ? "unhideProject" : "hideProject", { code })}
+                      onCheckedChange={on => {
+                        setHidden(code, on)
+                        if (on) toast(at("projHiddenToast", { code }), { action: { label: "Undo", onClick: () => setHidden(code, false) } })
+                        else toast.success(at("projShownToast", { code }))
+                      }}
+                    />
                   </span>
                 )}
                 {st === "away" && (onAdd
-                  ? <span className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs font-medium text-primary"><Plus className="size-3.5" aria-hidden /> {at("projAway")}</span>
+                  ? <span className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs font-medium text-primary"><Plus className="size-3.5" aria-hidden /> {at(isNew(code) ? "projNew" : "projAway")}</span>
                   : <StatusPill tone="neutral" icon={false}>{at("projNoRow")}</StatusPill>)}
               </li>
             )

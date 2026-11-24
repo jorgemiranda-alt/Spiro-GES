@@ -130,7 +130,7 @@ ODOO_CATALOG.forEach(o => {
     umbrella: "", tasks: [...new Set(o.lines.map(l => l[3]).filter(Boolean))], taskReq: true, approver: "oliver", est: 0, used: 0, active: true, stage: o.stage }
 })
 // ponytail: sample budget and used hours (UAT Odoo lines are in Units, not hours); replace with the Odoo estimate and UKG actuals once integrated.
-// Two in progress, one completed mid-week (below), one assigned with no hours yet. Stage Forecast so hours are allowed (DEC-046).
+// Two in progress, one completed mid-week (below), and IMTS newly assigned: not on his timecard yet, he adds it from the project search. Stage Forecast so hours are allowed (DEC-046).
 const SALARY_SAMPLE: Record<string, [number, number]> = { [SALARY_PROJECTS.cpc]: [120, 64], [SALARY_PROJECTS.pri]: [80, 18], [SALARY_PROJECTS.etl]: [60, 57], [SALARY_PROJECTS.imts]: [40, 0] }
 Object.entries(SALARY_SAMPLE).forEach(([c, [est, used]]) => {
   const p = PROJECTS[c]

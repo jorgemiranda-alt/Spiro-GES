@@ -3,17 +3,14 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Check } from "lucide-react"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ResponsivePanel } from "@/components/app/responsive-panel"
 import { Notice } from "@/components/app/status"
-import { ACTIVITIES, APPROVERS, OTHER_TIME, PAYCODES, PROJECTS } from "@/data/reference-data"
-import { assigned, tasksFor, gridWeekOf, isHidden, laborDefaults } from "@/lib/engine"
+import { ACTIVITIES, OTHER_TIME, PAYCODES } from "@/data/reference-data"
+import { gridWeekOf, laborDefaults } from "@/lib/engine"
 import { cn } from "@/lib/utils"
 import { useT } from "@/lib/i18n"
 import { useDemo } from "@/store/store"
 
-/** Choose which assigned projects appear on the weekly timecard (display preference only). */
 /** Every activity as one flat entry; the value is what the grid row stores ("Group › Activity"). */
 const ACTIVITY_LIST = ACTIVITIES.flatMap(g => g.items.length
   ? g.items.map(i => ({ v: `${g.group} › ${i.name}`, group: g.group, name: i.name, def: i.def }))
@@ -63,25 +60,13 @@ function ActivityPicker({ value, onChange, recent, onWeek }: { value: string; on
   )
 }
 
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
-  return (
-    <label className="block space-y-1.5">
-      <span className="text-sm font-medium">{label}{required && <span className="text-destructive"> *</span>}</span>
-      {children}
-    </label>
-  )
-}
-
-/** "Add new": a project row with its transfer and labor categories (UKG Project › Transfer › Labor categories). */
-export function AddRowPanel({ open, onOpenChange, onAdded, initialKind = "project" }: { open: boolean; onOpenChange: (v: boolean) => void; onAdded: (id: string) => void; initialKind?: "project" | "other" }) {
+/** "Other time": a non-billable activity row (projects are added from the project search). */
+export function AddRowPanel({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (v: boolean) => void; onAdded: (id: string) => void }) {
   const s = useDemo(st => st.s)
   const addRow = useDemo(st => st.addGridRow)
-  const { at, t } = useT()
+  const { t } = useT()
   const emp = s.persona
   const d = laborDefaults(emp)
-  // Project work is billed through Odoo; Other time is non-billable and goes to UKG only.
-  const [kind, setKind] = useState(initialKind)
-  const [proj, setProj] = useState("")
   const [task, setTask] = useState("")
   const paycode = PAYCODES[0]
   const tc = d.tc || ""
@@ -89,34 +74,27 @@ export function AddRowPanel({ open, onOpenChange, onAdded, initialKind = "projec
   const [err, setErr] = useState("")
   const [busy, setBusy] = useState(false)
   const [opened, setOpened] = useState(open)
-  if (open !== opened) { setOpened(open); if (open) { setKind(initialKind); setProj(""); setTask(""); setErr("") } }
-  const other = kind === "other"
-  const target = other ? OTHER_TIME : proj
-  const pr = target ? PROJECTS[target] : null
-  const activity = other ? ACTIVITY_LIST.find(a => a.v === task) : undefined
+  if (open !== opened) { setOpened(open); if (open) { setTask(""); setErr("") } }
   // Recent = last week's activities not yet on this week; ones already on this week can't be added twice.
   const weekRows = (off: number) => gridWeekOf(s, emp, s.period + off).rows.filter(r => r.proj === OTHER_TIME && !r.archived && r.task)
   const onWeek = new Set(weekRows(0).map(r => r.task))
   const recent = [...new Set(weekRows(-1).map(r => r.task))].filter(v => !onWeek.has(v)).slice(0, 3)
-  const codes = assigned(s, emp)
 
   const apply = () => {
-    if (other && !task) { setErr("Choose an activity."); return }
-    if (!other && !proj) { setErr("Choose a project."); return }
-    if (!other && pr?.taskReq && !task) { setErr(`${proj} requires a task.`); return }
+    if (!task) { setErr("Choose an activity."); return }
     setBusy(true)
     setErr("")
     // UKG validates the labor entry before the row appears.
     setTimeout(() => {
-      const problem = addRow({ proj: target, task, paycode, tc, func })
+      const problem = addRow({ proj: OTHER_TIME, task, paycode, tc, func })
       setBusy(false)
       if (problem) { setErr(problem); return }
-      toast.success(other ? `${task} added as non-billable time.` : `${proj} added.`)
+      toast.success(`${task} added as non-billable time.`)
       onOpenChange(false)
-      setProj(""); setTask("")
+      setTask("")
       const week = useDemo.getState().s.grid[emp]
       const rows = week ? Object.values(week).flatMap(w => w.rows) : []
-      const added = rows.filter(r => r.proj === target).at(-1)
+      const added = rows.filter(r => r.proj === OTHER_TIME).at(-1)
       if (added) onAdded(added.id)
     }, 500)
   }
@@ -126,51 +104,20 @@ export function AddRowPanel({ open, onOpenChange, onAdded, initialKind = "projec
       open={open}
       onOpenChange={onOpenChange}
       title="Add time"
-      description={other ? "Non-billable work that isn't part of a client project, like meetings, training or admin." : "Add a project row. You then enter hours on that row."}
+      description="Non-billable work that isn't part of a client project, like meetings, training or admin."
       footer={
         <>
           <Button variant="outline" size="lg" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
-          <Button size="lg" onClick={apply} disabled={busy}>{busy ? "Checking with UKG…" : other ? "Add activity" : at("addProject")}</Button>
+          <Button size="lg" onClick={apply} disabled={busy}>{busy ? "Checking with UKG…" : "Add activity"}</Button>
         </>
       }
     >
       <div className="space-y-4">
-        <ToggleGroup type="single" variant="outline" value={kind} onValueChange={v => { if (v) { setKind(v as typeof kind); setTask(""); setErr("") } }} className="w-full" aria-label="Type of time">
-          <ToggleGroupItem value="project" className="h-11 flex-1">Project work</ToggleGroupItem>
-          <ToggleGroupItem value="other" className="h-11 flex-1">Other time (non-billable)</ToggleGroupItem>
-        </ToggleGroup>
         {err && <Notice tone="danger">{err}</Notice>}
-        {other ? (
-          <>
-            <div className="space-y-1.5">
-              <span className="text-sm font-medium">Activity<span className="text-destructive"> *</span></span>
-              <ActivityPicker value={task} onChange={v => { setTask(v); setErr("") }} recent={recent} onWeek={onWeek} />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {activity ? <><b className="font-medium text-foreground">{activity.group ? `${activity.group} › ` : ""}{activity.name}</b> · </> : null}
-              No project needed. Approved by {APPROVERS[PROJECTS[OTHER_TIME].approver]}, your manager, and sent to UKG only.
-            </p>
-          </>
-        ) : (<>
-        <Field label={t("project")} required>
-          <Select value={proj} onValueChange={v => { setProj(v); setTask(PROJECTS[v].taskReq ? "" : tasksFor(emp, v)[0]) }}>
-            <SelectTrigger className="w-full"><SelectValue placeholder="Choose a project" /></SelectTrigger>
-            <SelectContent>
-              {codes.map(c => (
-                <SelectItem key={c} value={c}>
-                  {c} · {PROJECTS[c].name}{isHidden(s, emp, c) ? ` (${at("hidden").toLowerCase()})` : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label={t("task")} required={!!pr?.taskReq}>
-          <Select value={task} onValueChange={setTask} disabled={!pr}>
-            <SelectTrigger className="w-full"><SelectValue placeholder={pr ? "Choose a task" : "Choose a project first"} /></SelectTrigger>
-            <SelectContent>{pr && tasksFor(emp, proj).map(x => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
-          </Select>
-        </Field>
-        </>)}
+        <div className="space-y-1.5">
+          <span className="text-sm font-medium">Activity<span className="text-destructive"> *</span></span>
+          <ActivityPicker value={task} onChange={v => { setTask(v); setErr("") }} recent={recent} onWeek={onWeek} />
+        </div>
       </div>
     </ResponsivePanel>
   )

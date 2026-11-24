@@ -232,6 +232,7 @@ export const APP_COPY: Record<string, [string, string, string, string, string]> 
   projVisible: ["Visible", "Visible", "Sichtbar", "Zichtbaar", "Widoczny"],
   projShow: ["Show project", "Afficher le projet", "Projekt anzeigen", "Project tonen", "Pokaż projekt"],
   projAway: ["No row yet · Add", "Pas encore de ligne · Ajouter", "Noch keine Zeile · Hinzufügen", "Nog geen regel · Toevoegen", "Brak wiersza · Dodaj"],
+  projNew: ["New assignment · Add", "Nouvelle affectation · Ajouter", "Neue Zuweisung · Hinzufügen", "Nieuwe toewijzing · Toevoegen", "Nowe przypisanie · Dodaj"],
   projNoRow: ["No row this week", "Pas de ligne cette semaine", "Keine Zeile diese Woche", "Geen regel deze week", "Brak wiersza w tym tygodniu"],
   projAddedToast: ["{code} added to this week.", "{code} ajouté à cette semaine.", "{code} zu dieser Woche hinzugefügt.", "{code} toegevoegd aan deze week.", "{code} dodano do tego tygodnia."],
   projFound: ["{n} matching projects", "{n} projets correspondants", "{n} passende Projekte", "{n} overeenkomende projecten", "Pasujące projekty: {n}"],

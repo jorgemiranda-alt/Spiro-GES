@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Coffee, Eye, EyeOff, MoreHorizontal, Plus, Save, Send, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -197,25 +198,23 @@ function AddTaskButton({ proj, lines, disabled, onOther }: { proj: string; lines
   )
 }
 
-/** "Hide" button that takes a project off the list (display preference; hours stay on the timecard). */
+/** "Hide" toggle that takes a project off the list (display preference; hours stay on the timecard). */
 function ShowSwitch({ proj, total, inline }: { proj: string; total: number; inline?: boolean }) {
   const setHidden = useDemo(st => st.setProjectHidden)
   const { at } = useT()
   if (PROJECTS[proj].nonBill) return null
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className={cn("shrink-0", inline && "h-8 px-2.5 text-xs")}
-      aria-label={at("hideProject", { code: proj })}
-      onClick={() => {
-        setHidden(proj, true)
-        toast(total ? `${proj} hidden from your list. Its hours stay on the timecard.` : `${proj} hidden from your timecard.`, { action: { label: "Undo", onClick: () => setHidden(proj, false) } })
-      }}
-    >
-      <EyeOff /> {at("hide")}
-    </Button>
+    <label className={cn("flex shrink-0 items-center gap-2 font-medium", inline ? "text-xs text-muted-foreground" : "text-sm")}>
+      <span>{at("hide")}</span>
+      <Switch
+        checked={false}
+        aria-label={at("hideProject", { code: proj })}
+        onCheckedChange={() => {
+          setHidden(proj, true)
+          toast(total ? `${proj} hidden from your list. Its hours stay on the timecard.` : `${proj} hidden from your timecard.`, { action: { label: "Undo", onClick: () => setHidden(proj, false) } })
+        }}
+      />
+    </label>
   )
 }
 
@@ -372,7 +371,7 @@ export default function ProjectHoursView() {
   const saveDraft = useDemo(st => st.saveGridDraft)
   const addGridTask = useDemo(st => st.addGridTask)
   const [strict, setStrict] = useState(false)
-  const [addOpen, setAddOpen] = useState<false | "project" | "other">(false)
+  const [addOpen, setAddOpen] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
 
   useEffect(() => { setStrict(false) }, [emp, off])
@@ -436,7 +435,7 @@ export default function ProjectHoursView() {
         <h2 className="flex items-center gap-2 text-lg font-semibold">{at("assignedProjects")} <JourneyTags ids="GR-03,GR-04" /></h2>
         {/* Phone: projects are added from the project search below; Other time plus a "more" menu when there is something in it. */}
         <div className="flex w-full gap-2 sm:hidden">
-          <Button variant="outline" className="h-10 flex-1" onClick={() => setAddOpen("other")} disabled={locked}><Coffee /> Other time</Button>
+          <Button variant="outline" className="h-10 flex-1" onClick={() => setAddOpen(true)} disabled={locked}><Coffee /> Other time</Button>
           {modern && hiddenCodes.length > 0 && <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="icon" className="size-10" aria-label={at("moreActions")}><MoreHorizontal /></Button>
@@ -454,7 +453,7 @@ export default function ProjectHoursView() {
               {showHidden ? <EyeOff /> : <Eye />} {showHidden ? at("hideHidden") : at("showHidden", { n: hiddenCodes.length })}
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => setAddOpen("other")} disabled={locked}><Coffee /> Other time</Button>
+          <Button variant="outline" size="sm" onClick={() => setAddOpen(true)} disabled={locked}><Coffee /> Other time</Button>
         </div>
       </div>
 
@@ -462,12 +461,12 @@ export default function ProjectHoursView() {
 
       <Highlightable hl="grid">
         {modern ? (
-          <ModernCards rows={visible} days={days} editable={editable} v={v} onHours={onHours} locked={locked} onOther={() => setAddOpen("other")} />
+          <ModernCards rows={visible} days={days} editable={editable} v={v} onHours={onHours} locked={locked} onOther={() => setAddOpen(true)} />
         ) : (
           <>
             {/* Phone: the wide grid can't fit, so Classic shows the same week cards as Modern. */}
-            <div className="sm:hidden"><ModernCards rows={visible} days={days} editable={editable} v={v} onHours={onHours} locked={locked} onOther={() => setAddOpen("other")} /></div>
-            <div className="max-sm:hidden"><ClassicGrid rows={visible} days={days} editable={editable} v={v} onHours={onHours} locked={locked} onOther={() => setAddOpen("other")} /></div>
+            <div className="sm:hidden"><ModernCards rows={visible} days={days} editable={editable} v={v} onHours={onHours} locked={locked} onOther={() => setAddOpen(true)} /></div>
+            <div className="max-sm:hidden"><ClassicGrid rows={visible} days={days} editable={editable} v={v} onHours={onHours} locked={locked} onOther={() => setAddOpen(true)} /></div>
           </>
         )}
         {modern && !visible.length && (
@@ -486,7 +485,7 @@ export default function ProjectHoursView() {
                 <div className="font-medium text-muted-foreground">{c} · {PROJECTS[c].name}</div>
                 <div className="text-xs text-muted-foreground">{PROJECTS[c].startIn ? `Starts in ${PROJECTS[c].startIn} days` : at("hidden")}</div>
               </div>
-              <Button type="button" variant="outline" size="sm" aria-label={at("unhideProject", { code: c })} onClick={() => setHidden(c, false)}><Eye /> {at("unhide")}</Button>
+              <label className="flex items-center gap-2 text-sm font-medium"><span>{at("hide")}</span><Switch checked aria-label={at("unhideProject", { code: c })} onCheckedChange={() => setHidden(c, false)} /></label>
             </li>
           ))}
         </ul>
@@ -524,9 +523,8 @@ export default function ProjectHoursView() {
       </div>
 
       <AddRowPanel
-        open={!!addOpen}
-        initialKind={addOpen || "project"}
-        onOpenChange={o => setAddOpen(o ? addOpen || "project" : false)}
+        open={addOpen}
+        onOpenChange={setAddOpen}
         onAdded={id => setTimeout(() => [...document.querySelectorAll<HTMLElement>(`[data-row="${id}"]`)].find(el => el.offsetParent)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80)}
       />
     </div>
