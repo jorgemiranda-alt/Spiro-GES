@@ -1,20 +1,16 @@
 import { useState } from "react"
-import { BellRing, ChevronRight, FolderKanban, Info } from "lucide-react"
-import { toast } from "sonner"
+import { ChevronRight, FolderKanban, Info } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PageHeader } from "@/components/app/common"
 import { StatusPill, type Tone } from "@/components/app/status"
-import { APPROVERS, ODOO_DETAILS, PROJECTS } from "@/data/reference-data"
+import { ODOO_DETAILS, PROJECTS } from "@/data/reference-data"
 import { alertTier, levelOf, pctOf, projectPlan, rolesOf, visibleProjects, type Level, type MemberTotals, type PlanTask, type TeamMember } from "@/data/project-plans"
 import { locale } from "@/lib/dates"
-import { notifyPerson, prefsFor } from "@/lib/notifications"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
-import { awayCount, isLead } from "@/data/project-leave"
 import { WhoIsAway } from "./who-is-away"
 
 const BAR: Record<Level, string> = { none: "bg-muted-foreground/30", ok: "bg-muted-foreground/50", yellow: "bg-yellow-400", orange: "bg-orange-500", red: "bg-destructive" }
@@ -98,10 +94,6 @@ function Initials({ text, you }: { text: string; you?: boolean }) {
 
 export default function ProjectsView() {
   const persona = useDemo(st => st.s.persona)
-  const alerts = useDemo(st => st.s.settings.projectAlerts) || {}
-  const mutate = useDemo(st => st.mutate)
-  const requests = useDemo(st => st.s.timeOff.requests)
-  const leaveMode = useDemo(st => st.s.settings.leaveVisibility) || "leads"
   const { lang, t, at } = useT()
   const codes = visibleProjects(persona)
   const [picked, setPicked] = useState(codes[0])
@@ -131,21 +123,7 @@ export default function ProjectsView() {
   const remaining = plan.budget - plan.actual
   const team = [...plan.team].sort((a, b) => pctOf(b.actual, b.scoped) - pctOf(a.actual, a.scoped))
   const hot = rolesOf(plan).filter(r => alertTier(pctOf(r.actual, r.scoped))).sort((a, b) => pctOf(b.actual, b.scoped) - pctOf(a.actual, a.scoped))
-  const lead = isLead(persona, code)
-  const alertsOn = !!alerts[code]
-  const awayN = awayCount(code, persona, requests, leaveMode)
   const isOpen = (t: PlanTask, i: number) => open[t.id] ?? i === 0
-
-  const toggleAlerts = (on: boolean) => {
-    mutate(s => {
-      s.settings.projectAlerts = { ...(s.settings.projectAlerts || {}), [code]: on }
-      // Turning alerts on sends one summary through the viewer's chosen channels.
-      if (on) notifyPerson(s, persona, "ph_budget", "ntProjectAlertsOn", { project: project.name, n: hot.length })
-    })
-    // With in-app notifications on, the new inbox item announces itself; otherwise confirm here.
-    if (on && !prefsFor(useDemo.getState().s, persona, "ph_budget").app) toast(at("pdAlertsOn", { p: project.name, n: hot.length }), { icon: <BellRing className="size-4" /> })
-    else toast(at("pdAlertsOff", { p: project.name }))
-  }
 
   return (
     <div className="space-y-6">
@@ -187,21 +165,13 @@ export default function ProjectsView() {
           <Legend at={at} />
         </div>
 
-        <div className="mt-5 flex items-start gap-3 rounded-2xl bg-muted p-4">
-          <BellRing className="mt-0.5 size-[18px] shrink-0 text-muted-foreground" aria-hidden />
-          <div className="min-w-0 flex-1">
-            {lead ? <label htmlFor="pd-alerts" className="font-medium">{at("pdAlerts")}</label> : <p className="font-medium">{at("pdAlerts")}</p>}
-            <p className="text-sm text-muted-foreground">{lead ? at("pdAlertsHelp") : at("pdAlertsLeadOnly", { name: APPROVERS[project.approver] || project.approver })}</p>
-          </div>
-          {lead && <Switch id="pd-alerts" checked={alertsOn} onCheckedChange={toggleAlerts} />}
-        </div>
       </section>
 
       <Tabs defaultValue="team" className="gap-4">
         <TabsList className="h-11 w-full sm:w-auto">
-          <TabsTrigger value="team" className="px-4">{at("pdTeam")} <span className="text-muted-foreground tabular-nums">{plan.team.length}</span></TabsTrigger>
-          <TabsTrigger value="tasks" className="px-4">{at("pdTasks")} <span className="text-muted-foreground tabular-nums">{plan.tasks.length}</span></TabsTrigger>
-          <TabsTrigger value="away" className="px-4">{at("pdAway")} <span className="text-muted-foreground tabular-nums">{awayN}</span></TabsTrigger>
+          <TabsTrigger value="team" className="px-4">{at("pdTeam")}</TabsTrigger>
+          <TabsTrigger value="tasks" className="px-4">{at("pdTasks")}</TabsTrigger>
+          <TabsTrigger value="away" className="px-4">{at("pdAway")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="away">

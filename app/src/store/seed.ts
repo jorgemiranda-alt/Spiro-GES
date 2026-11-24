@@ -1,5 +1,5 @@
-import { AVA_PN, LABOR, PROJECTS } from "@/data/reference-data"
-import { ODOO_PROJECTS, ORG_ENTRIES } from "@/data/org.generated"
+import { AVA_PN, LABOR, PROJECTS, SALARY_PROJECTS } from "@/data/reference-data"
+import { ORG_ENTRIES } from "@/data/org.generated"
 import { TO_SAMPLE, timeOffSeed, ukgRequests } from "@/data/time-off"
 import { punchGaps, tasksFor } from "@/lib/engine"
 import { alertTier, pctOf, projectPlan, rolesOf, visibleProjects } from "@/data/project-plans"
@@ -7,7 +7,7 @@ import { isLead } from "@/data/project-leave"
 import { periodDays, periodKey, todayStr, ymd } from "@/lib/dates"
 import type { Approval, DemoState, GridRow, InboxItem, MissedPunchRequest, Punch, PunchType } from "./types"
 
-export const STORE_KEY = "spiro-demo-react-v11"
+export const STORE_KEY = "spiro-demo-react-v12"
 
 const rid = (p: string) => p + Math.random().toString(36).slice(2, 9)
 
@@ -47,10 +47,10 @@ export function seed(): DemoState {
     h: [...h, ...Array(7 - h.length).fill("")].map(v => (v === "" ? "" : String(v))),
     status, note: "", archived: false,
   })
-  // Maya: real Odoo projects and service lines (UAT); hours are sample, UAT has no salaried hours yet.
-  const O = ODOO_PROJECTS // Emily's real Odoo projects
-  st.grid.maya[periodKey(-1)] = { rows: [row(O[0].code, O[0].tasks[0], [4, 5, 4, 3, 4], "Recorded"), row(O[1].code, O[1].tasks[0], [2.5, 2, 3, 3, 2], "Recorded"), row("OTHER", "Meetings › Department", [1.5, 1, 1, 2, 2], "Recorded")] }
-  st.grid.maya[periodKey(0)] = { rows: [row(O[0].code, O[0].tasks[0], [4]), row(O[1].code, O[1].tasks[0], [2.5]), row("OTHER", "Meetings › Department", [1.5])] }
+  // Joseph Trent (salaried PM): Account Services on real Odoo projects; hours are sample, UAT has no salaried hours yet.
+  const J = SALARY_PROJECTS, AS = "Account Services"
+  st.grid.maya[periodKey(-1)] = { rows: [row(J.cpc, AS, [3, 4, 3, 2.5, 3], "Recorded"), row(J.etl, AS, [2, 3, 4, 3.5, 2], "Recorded"), row(J.pri, AS, [1, 1, 1.5, 1, 1], "Recorded"), row("OTHER", "Meetings › Department", [1.5, 1, 1, 2, 2], "Recorded")] }
+  st.grid.maya[periodKey(0)] = { rows: [row(J.cpc, AS, [3, 2.5]), row(J.pri, AS, [1.5, 2]), row(J.etl, AS, [2, 1.5]), row(J.imts, AS, []), row("OTHER", "Meetings › Department", [1.5])] }
 
   // Approval queue for other employees.
   // `dueIn`: hours until the DEC-070 rule approves it; a past deadline shows an auto-approval on first load.

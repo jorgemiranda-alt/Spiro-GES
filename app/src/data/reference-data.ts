@@ -82,7 +82,7 @@ export const LABOR: { opts: { proj: LaborProject[]; tc: string[]; func: string[]
  },
  byPersona:{
   ava:{location:"US/SPR/NYC/Client Production Coordinator",project:"LC-PROJ-01",task:"LC-TASK-01 · Planning",tc:"Hourly - Standard",func:"Production Coordinator"},
-  maya:{location:"US/SPR/NYC/Senior Creative Director",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Senior Creative Director"},
+  maya:{location:"US/SPR/GESKY/Spiro Project Manager",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Spiro Project Manager"},
   emma:{location:"UK/SPR/LON/Account Director",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Project Manager"},
   sanne:{location:"NL/SPR/AMS/Account Manager",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Project Manager"},
   oliver:{location:"UK/SPR/LON/Project Manager",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Project Manager"}
@@ -97,6 +97,8 @@ const localNames = Object.values(import.meta.glob<Record<string, string>>("./org
 ORG.forEach(p => { if (localNames[p.pn]) p.name = localNames[p.pn] })
 /** Persona label from UKG: name · job · employee type (access profile without the company prefix), e.g. "Spiro Senior Detailer · Non-Union Hourly". */
 const ukgLabel = (o: { name: string; job: string; profile: string }) => `${o.name} · ${o.job} · ${o.profile.replace(/^(GES|Spiro|NA) (Employee )?/, "")}`
+/** Joseph Trent's four Odoo projects, each with the Account Services line April picked for the salaried PM demo (M33). */
+export const SALARY_PROJECTS = { cpc: "952851060", pri: "971850150", etl: "994850870", imts: "971851014" } as const
 export const AVA_PN = "004015744"
 // ponytail: demo assignment. UAT has no link from UKG labor project numbers (6 digits) to Odoo projects (9 digits) (C-01), so each
 // UKG project on Ava's real timecards is mapped to a UAT Odoo project with order lines. Times and hours stay real.
@@ -118,27 +120,28 @@ if (avaOrg) Object.assign(PERSONAS.ava, {
   label: ukgLabel(avaOrg), role: avaOrg.job, projects: avaCodes,
 })
 
-/* ---------- Real salaried employee (Spiro UAT): Maya is UKG person 004017719, projects from Odoo ---------- */
+/* ---------- Real salaried employee (Spiro UAT): Maya is UKG person 000133622 (Joseph Trent, Spiro Project Manager), projects from Odoo ---------- */
 import { ODOO_CATALOG, ODOO_PROJECTS, type OdooCatalogProject } from "./org.generated"
-export const MAYA_PN = "004017719"
-// ponytail: sample estimate/actual hours (UAT has no estimates and no salaried UKG time for Emily); replace with the real Odoo estimate and UKG actuals once integrated.
-const ODOO_SAMPLE: [number, number][] = [[120, 64], [200, 188], [80, 12], [160, 172]]
-ODOO_PROJECTS.forEach((o, i) => {
-  const [est, used] = ODOO_SAMPLE[i % ODOO_SAMPLE.length]
-  PROJECTS[o.code] = { name: o.event, client: "Odoo project", show: `${o.start} – ${o.end}`, umbrella: "", tasks: o.tasks, taskReq: true, approver: "oliver", est, used, active: true,
-    // ponytail: demo stage. These are "Put to Work" in UAT; set to Forecast so the salaried flow has projects open for hours (DEC-046).
-    stage: "Forecast" }
-})
+export const MAYA_PN = "000133622"
 /** Full Odoo catalog (all "Put to Work" projects synced to UAT), searchable with its Odoo details. */
 export const ODOO_DETAILS: Record<string, OdooCatalogProject> = Object.fromEntries(ODOO_CATALOG.map(o => [o.code, o]))
 ODOO_CATALOG.forEach(o => {
   PROJECTS[o.code] ??= { name: o.event, client: `Odoo · ${o.type || "project"}${o.division ? ` · ${o.division}` : ""}`, show: o.start ? `${o.start} – ${o.end}` : "—",
     umbrella: "", tasks: [...new Set(o.lines.map(l => l[3]).filter(Boolean))], taskReq: true, approver: "oliver", est: 0, used: 0, active: true, stage: o.stage }
 })
+// ponytail: sample budget and used hours (UAT Odoo lines are in Units, not hours); replace with the Odoo estimate and UKG actuals once integrated.
+// Two in progress, one completed mid-week (below), one assigned with no hours yet. Stage Forecast so hours are allowed (DEC-046).
+const SALARY_SAMPLE: Record<string, [number, number]> = { [SALARY_PROJECTS.cpc]: [120, 64], [SALARY_PROJECTS.pri]: [80, 18], [SALARY_PROJECTS.etl]: [60, 57], [SALARY_PROJECTS.imts]: [40, 0] }
+Object.entries(SALARY_SAMPLE).forEach(([c, [est, used]]) => {
+  const p = PROJECTS[c]
+  if (!p) return
+  const mine = ["Account Services", "Design and Development"].filter(x => p.tasks.includes(x))
+  Object.assign(p, { tasks: mine, est, used, stage: "Forecast" })
+})
 const mayaOrg = ORG.find(p => p.pn === MAYA_PN)
 if (mayaOrg) Object.assign(PERSONAS.maya, {
   pn: MAYA_PN, name: mayaOrg.name, short: mayaOrg.name.split(" ")[0], initials: mayaOrg.name.split(" ").map(w => w[0]).join(""),
-  label: ukgLabel(mayaOrg), role: mayaOrg.job, country: "US", projects: ODOO_PROJECTS.map(o => o.code),
+  label: ukgLabel(mayaOrg), role: mayaOrg.job, country: "US", projects: Object.values(SALARY_PROJECTS),
 })
 const oliverOrg = ORG.find(p => p.pn === PERSONAS.oliver.pn)
 if (oliverOrg) Object.assign(PERSONAS.oliver, {
@@ -176,6 +179,8 @@ const now = new Date(), monday = new Date(now.getFullYear(), now.getMonth(), now
     stage: "Put to Work", closedFrom: ymdOf(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1)),
   })
 }
+// Event Tech Live wrapped up mid-week: Odoo moved it to Job Completed on Wednesday, so Monday and Tuesday stay open (DEC-048/088).
+Object.assign(PROJECTS[SALARY_PROJECTS.etl], { stage: "Job Completed", closedFrom: ymdOf(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 2)) })
 const weekStart = ymdOf(monday)
 
 /** Admin setting (A-100): Odoo CRM stages that accept hours. DEC-046: Forecast only. */

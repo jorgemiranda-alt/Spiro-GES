@@ -70,7 +70,7 @@ function ClashNote({ start, end }: { start: string; end: string }) {
   const { at, lang } = useT()
   const persona = useDemo(st => st.s.persona)
   const requests = useDemo(st => st.s.timeOff.requests)
-  const mode = useDemo(st => st.s.settings.leaveVisibility) || "leads"
+  const mode = useDemo(st => st.s.settings.leaveVisibility) || "project"
   const found = validDate(start) && validDate(end) ? bookingClashes(persona, requests, start, end) : []
   // Requesters are project members, not leads, so names show only when everyone on the project may see them.
   const names = mode === "project"

@@ -3,7 +3,6 @@ import { Copy, Eye, EyeOff, Plus, RotateCcw, Search } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
 import { Highlightable, JourneyTags } from "@/components/app/common"
 import { ResponsivePanel } from "@/components/app/responsive-panel"
 import { MetaTag, Notice, StatusPill } from "@/components/app/status"
@@ -87,10 +86,9 @@ function ProjectCard({ emp, day, code, disabled }: { emp: string; day: Day; code
             {lp.title !== "—" && <MetaTag>{lp.title}</MetaTag>}
           </div>
         </div>
-        <label className="flex shrink-0 flex-col items-center gap-0.5 text-[11px] font-medium text-muted-foreground sm:flex-row-reverse sm:gap-2 sm:text-sm sm:text-foreground">
-          <span>{at("show")}</span>
-          <Switch checked aria-label={`${at("showOnTimecard")}: ${code}`} onCheckedChange={() => { setHidden(code, true); toast(`${code} hidden from your timecard.`, { action: { label: "Undo", onClick: () => setHidden(code, false) } }) }} />
-        </label>
+        <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={at("hideProject", { code })} onClick={() => { setHidden(code, true); toast(`${code} hidden from your timecard.`, { action: { label: "Undo", onClick: () => setHidden(code, false) } }) }}>
+          <EyeOff /> {at("hide")}
+        </Button>
       </div>
 
       <fieldset disabled={disabled} className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -312,7 +310,7 @@ export function ModernTimecard({ emp, days, locked }: { emp: string; days: Day[]
                     <div className="font-medium text-muted-foreground">{code} · {PROJECTS[code].name}</div>
                     <div className="text-xs text-muted-foreground">{h ? `${fmtH(h, lang)} h recorded · not counted while hidden` : PROJECTS[code].startIn ? `Starts in ${PROJECTS[code].startIn} days` : at("hidden")}</div>
                   </div>
-                  <Switch checked={false} aria-label={`${at("showOnTimecard")}: ${code}`} onCheckedChange={() => setHidden(code, false)} />
+                  <Button type="button" variant="outline" size="sm" aria-label={at("unhideProject", { code })} onClick={() => setHidden(code, false)}><Eye /> {at("unhide")}</Button>
                 </li>
               )
             })}

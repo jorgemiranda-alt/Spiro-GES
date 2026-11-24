@@ -1,5 +1,5 @@
 import { Fragment } from "react"
-import { CalendarOff, Info } from "lucide-react"
+import { CalendarOff } from "lucide-react"
 import { away, DAYS } from "@/data/project-leave"
 import { awayOn, type Absence } from "@/lib/leave-overlap"
 import { addDays, locale, parseYmd, todayStr, ymd } from "@/lib/dates"
@@ -12,8 +12,7 @@ import { fmtDateRange } from "@/features/time-off/time-off-model"
 export function WhoIsAway({ code, persona }: { code: string; persona: string }) {
   const { lang, at } = useT()
   const requests = useDemo(st => st.s.timeOff.requests)
-  const mode = useDemo(st => st.s.settings.leaveVisibility) || "leads"
-  const setSetting = useDemo(st => st.setSetting)
+  const mode = useDemo(st => st.s.settings.leaveVisibility) || "project"
   const { days, abs, rows, others, names } = away(code, persona, requests, mode)
   const today = todayStr()
   const short = (d: string, o: Intl.DateTimeFormatOptions) => parseYmd(d).toLocaleDateString(locale(lang), o)
@@ -120,29 +119,6 @@ export function WhoIsAway({ code, persona }: { code: string; persona: string }) 
         </div>
       )}
 
-      <div className="mt-4 rounded-2xl bg-muted p-3 text-xs text-muted-foreground">
-        <p className="flex gap-2">
-          <Info className="size-4 shrink-0" aria-hidden />
-          {names ? at("pdAwayOption") : `${at("pdAwayLeadsOnly")} ${at("pdAwayOption")}`}
-        </p>
-        <div role="radiogroup" aria-label={at("dsLeave")} className="mt-2 grid gap-1 rounded-xl bg-secondary p-1 sm:inline-flex">
-          {(["leads", "project"] as const).map(v => (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={mode === v}
-              onClick={() => setSetting("leaveVisibility", v)}
-              className={cn(
-                "min-h-11 rounded-[10px] px-3 text-left sm:min-h-9 text-sm font-medium outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50",
-                mode === v ? "bg-card text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {at(v === "leads" ? "dsLeaveLeads" : "dsLeaveProject")}
-            </button>
-          ))}
-        </div>
-      </div>
     </section>
   )
 }

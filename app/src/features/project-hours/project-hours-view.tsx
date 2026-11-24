@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
 import { Highlightable, JourneyTags, PageHeader } from "@/components/app/common"
 import { LayoutToggle } from "@/components/app/layout-toggle"
 import { MetaTag, Notice, StatusPill, rowTone } from "@/components/app/status"
@@ -34,13 +33,15 @@ function HoursInput({ row, i, days, editable, v, onHours, className }: RowProps 
   const bad = v.bad.has(`${row.id}:${i}`) || (v.dayBad.has(i) && row.h[i] !== "")
   // Days on or after the project left Forecast are read-only; hours already there stay, marked for the approver.
   const closed = !openOn(row.proj, days[i])
+  // No hours on days that have not started yet.
+  const future = days[i] > todayStr()
   return (
     <input
       inputMode="decimal"
       autoComplete="off"
       value={row.h[i]}
-      disabled={!editable || closed}
-      title={closed ? `Closed for hours: ${row.proj} left Forecast on ${PROJECTS[row.proj].closedFrom}` : undefined}
+      disabled={!editable || closed || future}
+      title={closed ? `Closed for hours: ${row.proj} left Forecast on ${PROJECTS[row.proj].closedFrom}` : future ? "Future day: hours can be entered once the day starts" : undefined}
       aria-invalid={bad || undefined}
       aria-label={`${row.proj} ${fmtDay(days[i], lang)} ${t("hours")}`}
       placeholder="0"
@@ -196,23 +197,25 @@ function AddTaskButton({ proj, lines, disabled, onOther }: { proj: string; lines
   )
 }
 
-/** "Show" switch that hides a project from the list (display preference; hours stay on the timecard). */
+/** "Hide" button that takes a project off the list (display preference; hours stay on the timecard). */
 function ShowSwitch({ proj, total, inline }: { proj: string; total: number; inline?: boolean }) {
   const setHidden = useDemo(st => st.setProjectHidden)
   const { at } = useT()
   if (PROJECTS[proj].nonBill) return null
   return (
-    <label className={cn("flex shrink-0 items-center font-medium", inline ? "flex-row-reverse gap-2 text-xs text-muted-foreground" : "flex-col gap-0.5 text-[11px] text-muted-foreground sm:flex-row-reverse sm:gap-2 sm:text-sm sm:text-foreground")}>
-      <span>{at("show")}</span>
-      <Switch
-        checked
-        aria-label={`${at("showOnTimecard")}: ${proj}`}
-        onCheckedChange={() => {
-          setHidden(proj, true)
-          toast(total ? `${proj} hidden from your list. Its hours stay on the timecard.` : `${proj} hidden from your timecard.`, { action: { label: "Undo", onClick: () => setHidden(proj, false) } })
-        }}
-      />
-    </label>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className={cn("shrink-0", inline && "h-8 px-2.5 text-xs")}
+      aria-label={at("hideProject", { code: proj })}
+      onClick={() => {
+        setHidden(proj, true)
+        toast(total ? `${proj} hidden from your list. Its hours stay on the timecard.` : `${proj} hidden from your timecard.`, { action: { label: "Undo", onClick: () => setHidden(proj, false) } })
+      }}
+    >
+      <EyeOff /> {at("hide")}
+    </Button>
   )
 }
 
@@ -431,22 +434,19 @@ export default function ProjectHoursView() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-lg font-semibold">{at("assignedProjects")} <JourneyTags ids="GR-03,GR-04" /></h2>
-        {/* Phone: one primary button plus a "more" menu, so nothing runs off the screen. */}
+        {/* Phone: projects are added from the project search below; Other time plus a "more" menu when there is something in it. */}
         <div className="flex w-full gap-2 sm:hidden">
-          <Button className="h-10 flex-1" onClick={() => setAddOpen("project")} disabled={locked}><Plus /> {at("addProject")}</Button>
-          <Button variant="outline" className="h-10" onClick={() => setAddOpen("other")} disabled={locked}><Coffee /> Other time</Button>
-          <DropdownMenu>
+          <Button variant="outline" className="h-10 flex-1" onClick={() => setAddOpen("other")} disabled={locked}><Coffee /> Other time</Button>
+          {modern && hiddenCodes.length > 0 && <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="icon" className="size-10" aria-label={at("moreActions")}><MoreHorizontal /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
-              {modern && hiddenCodes.length > 0 && (
-                <DropdownMenuItem onSelect={() => setShowHidden(x => !x)}>
-                  {showHidden ? <EyeOff /> : <Eye />} {showHidden ? at("hideHidden") : at("showHidden", { n: hiddenCodes.length })}
-                </DropdownMenuItem>
-              )}
+              <DropdownMenuItem onSelect={() => setShowHidden(x => !x)}>
+                {showHidden ? <EyeOff /> : <Eye />} {showHidden ? at("hideHidden") : at("showHidden", { n: hiddenCodes.length })}
+              </DropdownMenuItem>
             </DropdownMenuContent>
-          </DropdownMenu>
+          </DropdownMenu>}
         </div>
         <div className="flex flex-wrap gap-2 max-sm:hidden">
           {modern && hiddenCodes.length > 0 && (
@@ -455,7 +455,6 @@ export default function ProjectHoursView() {
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={() => setAddOpen("other")} disabled={locked}><Coffee /> Other time</Button>
-          <Button size="sm" onClick={() => setAddOpen("project")} disabled={locked}><Plus /> {at("addProject")}</Button>
         </div>
       </div>
 
@@ -487,7 +486,7 @@ export default function ProjectHoursView() {
                 <div className="font-medium text-muted-foreground">{c} · {PROJECTS[c].name}</div>
                 <div className="text-xs text-muted-foreground">{PROJECTS[c].startIn ? `Starts in ${PROJECTS[c].startIn} days` : at("hidden")}</div>
               </div>
-              <Switch checked={false} aria-label={`${at("showOnTimecard")}: ${c}`} onCheckedChange={() => setHidden(c, false)} />
+              <Button type="button" variant="outline" size="sm" aria-label={at("unhideProject", { code: c })} onClick={() => setHidden(c, false)}><Eye /> {at("unhide")}</Button>
             </li>
           ))}
         </ul>

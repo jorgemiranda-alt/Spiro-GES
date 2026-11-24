@@ -32,7 +32,7 @@ export function HoursRequestCard() {
 
   const send = () => {
     const hours = Number(f.hours)
-    if (!f.proj || (cat?.taskReq && !f.task) || !(hours >= 0.25 && hours <= 24) || !f.reason.trim()) return setErr(true)
+    if (!f.proj || f.date > todayStr() || (cat?.taskReq && !f.task) || !(hours >= 0.25 && hours <= 24) || !f.reason.trim()) return setErr(true)
     requestProjectHours({ proj: f.proj, task: f.task, date: f.date, hours, reason: f.reason.trim() })
     toast.success(at("tcReqSent", { hours: fmtH(hours, lang), project: label(f.proj) }))
     setOpen(false)
@@ -93,7 +93,7 @@ export function HoursRequestCard() {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="req-date">{at("tcReqDate")}</Label>
-              <Input id="req-date" type="date" min={dates[0]} max={dates[6]} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />
+              <Input id="req-date" type="date" min={dates[0]} max={dates[6] < todayStr() ? dates[6] : todayStr()} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="req-hours">{at("tcReqHours")}</Label>

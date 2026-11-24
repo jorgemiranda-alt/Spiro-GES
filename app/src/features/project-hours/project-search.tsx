@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react"
-import { ChevronDown, Eye, Plus, Search, X } from "lucide-react"
+import { ChevronDown, Eye, EyeOff, Plus, Search, X } from "lucide-react"
 import { toast } from "sonner"
 import { StatusPill } from "@/components/app/status"
 import { Button } from "@/components/ui/button"
@@ -203,11 +203,21 @@ export function ProjectSearch({ emp, isShown, onAdd, className }: { emp: string;
                   <div className="font-semibold tabular-nums">{code}</div>
                   <div className="truncate text-sm text-muted-foreground">{p.name}</div>
                 </div>
-                {st === "shown" && <StatusPill tone="success" icon={false}>{at("projVisible")}</StatusPill>}
+                {st === "shown" && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={at("hideProject", { code })}
+                    onClick={e => { e.stopPropagation(); setHidden(code, true); toast(at("projHiddenToast", { code }), { action: { label: "Undo", onClick: () => setHidden(code, false) } }) }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    <EyeOff className="size-3.5" aria-hidden /> {at("hide")}
+                  </button>
+                )}
                 {st === "hidden" && (
                   <span className="inline-flex shrink-0 items-center gap-2">
                     <StatusPill tone="neutral" icon={false}>{at("hidden")}</StatusPill>
-                    <span className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs font-medium text-primary"><Eye className="size-3.5" aria-hidden /> {at("projShow")}</span>
+                    <span className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs font-medium text-primary"><Eye className="size-3.5" aria-hidden /> {at("unhide")}</span>
                   </span>
                 )}
                 {st === "away" && (onAdd

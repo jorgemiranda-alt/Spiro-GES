@@ -116,7 +116,7 @@ export interface Settings {
   scheme?: ColorScheme
   /** Project dashboard hour alerts the viewer turned on, by project code. */
   projectAlerts?: Record<string, boolean>
-  /** Who sees colleagues' leave on a project (EMEA-05, open for Spiro); missing means "leads". */
+  /** Who sees colleagues' leave on a project (EMEA-05, open for Spiro); missing means "project" (everyone on the project). */
   leaveVisibility?: "leads" | "project"
   /** Preview leave balances as another region (DEC-058); missing means each person's UKG country. */
   leaveRegion?: LeaveRegion
