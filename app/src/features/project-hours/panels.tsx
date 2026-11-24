@@ -5,61 +5,15 @@ import { Check } from "lucide-react"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Switch } from "@/components/ui/switch"
 import { ResponsivePanel } from "@/components/app/responsive-panel"
-import { Notice, StatusPill } from "@/components/app/status"
+import { Notice } from "@/components/app/status"
 import { ACTIVITIES, APPROVERS, OTHER_TIME, PAYCODES, PROJECTS } from "@/data/reference-data"
-import { assigned, tasksFor, gridWeekOf, isHidden, laborDefaults, startNote } from "@/lib/engine"
+import { assigned, tasksFor, gridWeekOf, isHidden, laborDefaults } from "@/lib/engine"
 import { cn } from "@/lib/utils"
 import { useT } from "@/lib/i18n"
 import { useDemo } from "@/store/store"
 
 /** Choose which assigned projects appear on the weekly timecard (display preference only). */
-export function ManageProjectsPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const s = useDemo(st => st.s)
-  const setHidden = useDemo(st => st.setProjectHidden)
-  const { at } = useT()
-  const emp = s.persona
-  const list = assigned(s, emp)
-  const group = (title: string, codes: string[], empty: string) => (
-    <section className="space-y-2">
-      <h3 className="flex items-center gap-2 text-sm font-semibold">{title} <StatusPill icon={false}>{codes.length}</StatusPill></h3>
-      {codes.length ? (
-        <ul className="divide-y rounded-2xl border bg-card">
-          {codes.map(c => {
-            const on = !isHidden(s, emp, c), note = startNote(c)
-            return (
-              <li key={c}>
-                <label className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-3">
-                  <span className="min-w-0 flex-1 text-sm">
-                    <span className="block font-medium">{c} · {PROJECTS[c].name}</span>
-                    <span className="block truncate text-muted-foreground">{PROJECTS[c].client}{note ? ` · ${note}` : ""}</span>
-                  </span>
-                  <Switch checked={on} onCheckedChange={v => setHidden(c, !v)} aria-label={`${at("showOnTimecard")}: ${c}`} />
-                </label>
-              </li>
-            )
-          })}
-        </ul>
-      ) : <p className="text-sm text-muted-foreground">{empty}</p>}
-    </section>
-  )
-  return (
-    <ResponsivePanel
-      open={open}
-      onOpenChange={onOpenChange}
-      title={at("manageProjects")}
-      description="Choose which assigned projects appear on your timecard. Hidden projects stay assigned to you."
-      footer={<Button size="lg" className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>Done</Button>}
-    >
-      <div className="space-y-5">
-        {group(at("shown"), list.filter(c => !isHidden(s, emp, c)), "No visible projects.")}
-        {group(at("hidden"), list.filter(c => isHidden(s, emp, c)), "Nothing is hidden.")}
-      </div>
-    </ResponsivePanel>
-  )
-}
-
 /** Every activity as one flat entry; the value is what the grid row stores ("Group › Activity"). */
 const ACTIVITY_LIST = ACTIVITIES.flatMap(g => g.items.length
   ? g.items.map(i => ({ v: `${g.group} › ${i.name}`, group: g.group, name: i.name, def: i.def }))

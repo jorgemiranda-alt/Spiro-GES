@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ResponsivePanel } from "@/components/app/responsive-panel"
 import { Notice, StatusPill, rowTone } from "@/components/app/status"
 import { PROJECTS } from "@/data/reference-data"
-import { assigned } from "@/lib/engine"
+import { assigned, tasksFor } from "@/lib/engine"
 import { fmtDay, fmtH, periodDays, periodKey, todayStr } from "@/lib/dates"
 import { useT } from "@/lib/i18n"
 import { useDemo } from "@/store/store"
@@ -26,6 +26,7 @@ export function HoursRequestCard() {
   const [err, setErr] = useState(false)
   const projects = assigned(s, s.persona)
   const cat = PROJECTS[f.proj]
+  const myTasks = f.proj ? tasksFor(s.persona, f.proj) : [] // DEC-089: assigned tasks only
   const mine = s.approvals.filter(a => a.emp === s.persona && a.period === periodKey(s.period) && a.src === "Request")
   const label = (proj: string) => PROJECTS[proj]?.name || proj
 
@@ -80,12 +81,12 @@ export function HoursRequestCard() {
               <SelectContent>{projects.map(c => <SelectItem key={c} value={c}>{c} · {label(c)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          {!!cat?.tasks.length && (
+          {!!myTasks.length && (
             <div className="space-y-1.5">
               <Label htmlFor="req-task">{at("tcReqTask")}</Label>
               <Select value={f.task} onValueChange={v => setF({ ...f, task: v })}>
                 <SelectTrigger id="req-task" className="w-full"><SelectValue placeholder={at("tcReqTask")} /></SelectTrigger>
-                <SelectContent>{cat.tasks.map(x => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
+                <SelectContent>{myTasks.map(x => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           )}

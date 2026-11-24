@@ -1,7 +1,5 @@
-import { useMemo, useState } from "react"
-import { Eye, RefreshCw } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { ManageProjectsPanel } from "@/features/project-hours/panels"
+import { useMemo } from "react"
+import { RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app/common"
 import { LayoutToggle } from "@/components/app/layout-toggle"
@@ -28,10 +26,9 @@ export default function TimecardView() {
   const locked = !!s.tcAppr[emp]?.[periodKey(s.period)]
   const modern = s.settings.layout === "modern"
   const forName = useActingFor()
-  const [manage, setManage] = useState(false)
   const submit = !forName && !isManager(emp) && isHourly(emp) && <HoursRequestCard />
 
-  const actions = <div className="flex flex-wrap items-center gap-2">{!modern && <Button variant="outline" size="sm" onClick={() => setManage(true)}><Eye /> {at("manageProjects")}</Button>}<LayoutToggle /></div>
+  const actions = <div className="flex flex-wrap items-center gap-2"><LayoutToggle /></div>
   const weekNav = (
     <WeekNav
       min={-1}
@@ -92,7 +89,6 @@ export default function TimecardView() {
       )}
       <MyMissedPunches />
       <MissedPunchForm />
-      <ManageProjectsPanel open={manage} onOpenChange={setManage} />
     </div>
   )
 }

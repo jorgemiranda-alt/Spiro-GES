@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
 import type { Punch } from "@/store/types"
 import { ManageOdooPanel, OdooProjectPicker } from "./odoo"
-import { AddTransferButton, TransferPicker, TransferSheet } from "./transfer"
 
 /** Re-render every 30 s so live hours and "since" times stay current. */
 function useTick(ms = 30000) {
@@ -27,14 +26,13 @@ export default function PunchView() {
   const record = useDemo(st => st.recordEmployeePunch)
   const setSetting = useDemo(st => st.setSetting)
   const go = useDemo(st => st.go)
-  const { lang, t } = useT()
+  const { lang, t, at } = useT()
   const emp = s.persona
   const L = liveState(s, emp)
   const busy = busyList.includes(emp)
   const codes = assigned(s, emp).filter(c => !isPunchOdooHidden(s, emp, c))
   const [proj, setProj] = useState("")
   const [task, setTask] = useState("")
-  const [xferOpen, setXferOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
   const selProj = codes.includes(proj) ? proj : ""
   const tasks = selProj ? tasksFor(emp, selProj) : []
@@ -99,13 +97,6 @@ export default function PunchView() {
             </div>
           </div>
 
-          <div className="space-y-1">
-            <TransferPicker emp={emp} L={L} busy={busy} />
-            <Highlightable hl="punch-transfer">
-              <AddTransferButton onClick={() => setXferOpen(true)} disabled={L.st === "brk" || busy} />
-            </Highlightable>
-          </div>
-
           {L.st === "out" && (
             <div className="grid gap-3 sm:grid-cols-2">
               <OdooProjectPicker codes={codes} value={selProj} onChange={c => { setProj(c); setTask("") }} onManage={() => setManageOpen(true)} />
@@ -119,6 +110,8 @@ export default function PunchView() {
               <p className="text-xs text-muted-foreground sm:col-span-2">Only active Odoo projects available to you are listed. <JourneyTags ids="PU-05" /></p>
             </div>
           )}
+
+          {L.st === "in" && <p className="text-sm text-muted-foreground">{at("switchProjectHint")}</p>}
 
           {/* Phone: actions dock above the tab bar, within thumb reach, whatever the scroll position. */}
           <div className={cn(
@@ -190,7 +183,6 @@ export default function PunchView() {
         </Highlightable>
       </div>
 
-      <TransferSheet open={xferOpen} onOpenChange={setXferOpen} />
       <ManageOdooPanel open={manageOpen} onOpenChange={setManageOpen} onAdded={c => setProj(c)} />
     </div>
   )

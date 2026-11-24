@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { Coffee, Copy, Eye, EyeOff, MoreHorizontal, Plus, Save, Send, SlidersHorizontal, Trash2 } from "lucide-react"
+import { Coffee, Eye, EyeOff, MoreHorizontal, Plus, Save, Send, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -11,14 +11,14 @@ import { LayoutToggle } from "@/components/app/layout-toggle"
 import { MetaTag, Notice, StatusPill, rowTone } from "@/components/app/status"
 import { WeekNav } from "@/components/app/week-nav"
 import { LABOR, OTHER_TIME, PERSONAS, PROJECTS } from "@/data/reference-data"
-import { fmtClock, fmtDay, fmtDayShort, fmtH, fmtWeekday, hm, parseYmd, periodDays, periodKey, todayStr } from "@/lib/dates"
-import { assigned, openOn, tasksFor, gridValidate, gridWeekOf, hiddenCount, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
+import { fmtClock, fmtDay, fmtDayShort, fmtH, fmtWeekday, hm, parseYmd, periodDays, todayStr } from "@/lib/dates"
+import { assigned, openOn, tasksFor, gridValidate, gridWeekOf, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
 import { appText, useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { EmployeeSwitcher, useActingFor } from "@/components/app/employee-switcher"
 import { useDemo } from "@/store/store"
 import type { GridRow } from "@/store/types"
-import { AddRowPanel, ManageProjectsPanel } from "./panels"
+import { AddRowPanel } from "./panels"
 import { ProjectSearch } from "./project-search"
 
 interface RowProps {
@@ -358,7 +358,6 @@ export default function ProjectHoursView() {
   const s = useDemo(st => st.s)
   const setHours = useDemo(st => st.setGridHours)
   const setHidden = useDemo(st => st.setProjectHidden)
-  const mutate = useDemo(st => st.mutate)
   const saveGrid = useDemo(st => st.saveGrid)
   const { lang, t, at } = useT()
   const emp = s.persona, off = s.period, P = PERSONAS[emp]
@@ -370,7 +369,6 @@ export default function ProjectHoursView() {
   const saveDraft = useDemo(st => st.saveGridDraft)
   const addGridTask = useDemo(st => st.addGridTask)
   const [strict, setStrict] = useState(false)
-  const [manageOpen, setManageOpen] = useState(false)
   const [addOpen, setAddOpen] = useState<false | "project" | "other">(false)
   const [showHidden, setShowHidden] = useState(false)
 
@@ -399,30 +397,6 @@ export default function ProjectHoursView() {
     if (result.message.startsWith("Nothing")) toast(result.message)
     else toast.success(result.message)
   }
-  const copyLastWeek = () => {
-    const prev = s.grid[emp]?.[periodKey(off - 1)]
-    if (!prev) { toast(at("copyNoLastWeek")); return }
-    let added = 0, skipped = 0
-    // Copies the project/task lines only; hours start empty (user enters them).
-
-    mutate(x => {
-      const pk = periodKey(off)
-      x.grid[emp] ||= {}
-      x.grid[emp][pk] ||= gridWeekOf(x as typeof s, emp, off)
-      const week = x.grid[emp][pk]
-      prev.rows.forEach(r => {
-        if (r.archived) return
-        if (!PROJECTS[r.proj].active || (!PROJECTS[r.proj].nonBill && !assigned(x as typeof s, emp).includes(r.proj))) { skipped++; return }
-        // Match the task line too, so each task copies onto its own line.
-        const existing = week.rows.find(y => y.proj === r.proj && !y.archived && (y.task === r.task || !y.task))
-        if (existing) return
-        week.rows.push({ id: `r${++x.seq}`, proj: r.proj, task: r.task, h: r.h.map(() => ""), status: "Draft", note: "", archived: false, unsent: true })
-        added++
-      })
-    })
-    toast.success([at("copiedRows", { n: added }), skipped ? at("copiedSkipped", { n: skipped }) : ""].filter(Boolean).join(" "))
-  }
-
   const isSal = P.type === "salary"
   const forName = useActingFor()
   const weekNav = <WeekNav min={-1} max={1} meta={g.savedAt ? `${at("saved")} ${g.savedAt}` : `Loaded ${fmtClock(hm(new Date()), lang)}`} />
@@ -471,13 +445,6 @@ export default function ProjectHoursView() {
                   {showHidden ? <EyeOff /> : <Eye />} {showHidden ? at("hideHidden") : at("showHidden", { n: hiddenCodes.length })}
                 </DropdownMenuItem>
               )}
-              {!modern && (
-                <DropdownMenuItem onSelect={() => setManageOpen(true)}>
-                  <SlidersHorizontal /> {at("manageProjects")}
-                  {hiddenCount(s, emp) > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{hiddenCount(s, emp)} {at("hidden").toLowerCase()}</span>}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={copyLastWeek} disabled={locked}><Copy /> {at("copyLastWeek")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -487,15 +454,6 @@ export default function ProjectHoursView() {
               {showHidden ? <EyeOff /> : <Eye />} {showHidden ? at("hideHidden") : at("showHidden", { n: hiddenCodes.length })}
             </Button>
           )}
-          {!modern && (
-            <Button variant="outline" size="sm" onClick={() => setManageOpen(true)}>
-              <SlidersHorizontal /> {at("manageProjects")}
-              {hiddenCount(s, emp) > 0 && (
-                <span className="rounded-full bg-muted px-1.5 text-xs leading-5 tabular-nums" aria-label={`${hiddenCount(s, emp)} ${at("hidden").toLowerCase()}`}>{hiddenCount(s, emp)}</span>
-              )}
-            </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={copyLastWeek} disabled={locked}><Copy /> {at("copyLastWeek")}</Button>
           <Button variant="outline" size="sm" onClick={() => setAddOpen("other")} disabled={locked}><Coffee /> Other time</Button>
           <Button size="sm" onClick={() => setAddOpen("project")} disabled={locked}><Plus /> {at("addProject")}</Button>
         </div>
@@ -566,7 +524,6 @@ export default function ProjectHoursView() {
         </Highlightable>
       </div>
 
-      <ManageProjectsPanel open={manageOpen} onOpenChange={setManageOpen} />
       <AddRowPanel
         open={!!addOpen}
         initialKind={addOpen || "project"}
