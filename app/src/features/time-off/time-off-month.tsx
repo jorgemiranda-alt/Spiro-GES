@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { balancesFor, TO_DURATION, TO_SAMPLE } from "@/data/time-off"
 import { addDays, locale, parseYmd, todayStr, ymd } from "@/lib/dates"
+import { holidayOn } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
@@ -126,6 +127,7 @@ export function TimeOffMonth({ requests, team, renderRow }: {
   const day = useTimeOffUI(st => st.ui.viewDay)
   const patch = useTimeOffUI(st => st.patch)
   const today = todayStr()
+  const persona = useDemo(st => st.s.persona)
   // A calendar of who is away shows approved and pending requests together, even when the list is filtered to
   // pending ones (the team default). Refused and cancelled requests only appear when that status is filtered for.
   const statusFilter = useTimeOffUI(st => st.ui.filter)
@@ -165,6 +167,7 @@ export function TimeOffMonth({ requests, team, renderRow }: {
             const weekend = !TO_SAMPLE.workdays.includes(parseYmd(date).getDay())
             const busy = team && off.length >= COVERAGE_ALERT
             const selected = date === picked
+            const hol = holidayOn(persona, date)
             const pick = () => patch({ viewDay: date })
             return (
               // The whole cell picks the day by pointer; the inner day button carries keyboard and screen-reader access,
@@ -185,7 +188,7 @@ export function TimeOffMonth({ requests, team, renderRow }: {
                   type="button"
                   aria-current={date === today ? "date" : undefined}
                   aria-pressed={selected}
-                  aria-label={[fmtDate(date, lang, true), off.length ? tt("offCount", { n: off.length }) : ""].filter(Boolean).join(". ")}
+                  aria-label={[fmtDate(date, lang, true), hol || "", off.length ? tt("offCount", { n: off.length }) : ""].filter(Boolean).join(". ")}
                   onClick={e => { e.stopPropagation(); pick() }}
                   className="flex items-center justify-between gap-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
@@ -198,6 +201,8 @@ export function TimeOffMonth({ requests, team, renderRow }: {
                   )}
                   {!team && off.length > 0 && <span className="size-2 rounded-full bg-primary sm:hidden" aria-hidden />}
                 </button>
+                {/* DEC-118: the holiday in small print under the date. */}
+                {hol && <span className="truncate text-[10px] leading-tight text-primary sm:text-[11px]" title={hol}>{hol}</span>}
                 <div className="hidden min-w-0 flex-col gap-0.5 sm:flex" onClick={e => e.stopPropagation()}>
                   {off.slice(0, CHIPS).map(r => <RequestChip key={r.id} r={r} label={chip(r)} />)}
                   {off.length > CHIPS && (
@@ -222,7 +227,7 @@ export function TimeOffMonth({ requests, team, renderRow }: {
       {picked && (
         <section aria-label={fmtDate(picked, lang, true)} className="overflow-hidden rounded-xl border">
           <h3 className="border-b bg-muted/50 px-4 py-2 text-sm font-semibold">
-            {fmtDate(picked, lang, true)}{team && dayItems.length > 0 ? ` · ${tt("offCount", { n: dayItems.length })}` : ""}
+            {fmtDate(picked, lang, true)}{holidayOn(persona, picked) ? ` · ${holidayOn(persona, picked)}` : ""}{team && dayItems.length > 0 ? ` · ${tt("offCount", { n: dayItems.length })}` : ""}
           </h3>
           {dayItems.length
             ? <ul className="divide-y">{dayItems.map(renderRow)}</ul>

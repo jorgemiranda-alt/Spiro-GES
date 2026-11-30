@@ -43,7 +43,7 @@ export function WhoIsAway({ code, persona }: { code: string; persona: string }) 
     </span>
   )
 
-  const empty = !rows.length && !others.length
+  const empty = !abs.length && !rows.length
 
   return (
     <section className="rounded-3xl border bg-card p-4 shadow-soft sm:p-5" aria-labelledby="pd-away">

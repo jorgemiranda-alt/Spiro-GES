@@ -3,7 +3,7 @@
    Rule deadlines are returned by the sample configuration, not decided by the UI. */
 import { addDays, nowTs, ymd } from "@/lib/dates"
 import { PERSONAS, type PersonaId } from "@/data/reference-data"
-import { LEAVE_SYNCED, ORG, ORG_BALANCES, ORG_LEAVE } from "@/data/org.generated"
+import { LEAVE_SYNCED, ORG, ORG_BALANCES, ORG_LEAVE, ORG_VISIBLE_BALANCES } from "@/data/org.generated"
 import type { LeaveRegion, TimeOffRequest, TimeOffState } from "@/store/types"
 
 export const TO_DURATION: Record<string, string> = { "Full Day": "full", Hours: "hours", "First Half Day": "first", "Second Half Day": "second" }
@@ -134,13 +134,15 @@ export const leaveUnit = (emp: string, region?: LeaveRegion): "days" | "hours" =
 export const leaveQty = (emp: string, hours: number, region?: LeaveRegion) =>
   leaveUnit(emp, region) === "days" ? Math.round((hours / 8) * 10) / 10 : hours
 
-/** Balances shown per region (D4): US shows Vacation only; UK/DE (and other EMEA, in days) and NL (in hours) get the EMEA types; CA keeps the employee's UKG subtypes. */
+/** Balances shown per country: the admin's Country Visible Balance rows (DEC-134) when the country has any;
+    otherwise the D4 defaults: US Vacation only; UK/DE (and other EMEA, in days) and NL (in hours) the EMEA types; CA the employee's UKG subtypes. */
 export const EMEA_BALANCE_TYPES: Record<"EMEA" | "NL", string[]> = {
   EMEA: ["annualLeave", "carryoverAnnual", "purchasedAnnual", "toil"],
   NL: ["annualLeave", "carryoverAnnual", "additionalAnnual", "additionalCarryover", "toil"],
 }
 export function balanceTypes(emp: string, region?: LeaveRegion): string[] {
   const country = region ?? PERSONAS[emp as PersonaId]?.country ?? "US"
+  if (ORG_VISIBLE_BALANCES[country]?.length) return ORG_VISIBLE_BALANCES[country]
   if (country === "NL") return EMEA_BALANCE_TYPES.NL
   if (country === "US") return ["vacation"]
   if (country === "CA") return TO_SAMPLE.employees[emp]?.types || []
@@ -159,7 +161,7 @@ export function balancesFor(emp: string): typeof TO_SAMPLE.balances {
     const [avail = 0, taken = 0, planned = 0] = b.slice(i, i + 3)
     return { amount: avail + planned, allowance: Math.max(avail + taken + planned, 0), unit: "hours" }
   }
-  return only({ ...TO_SAMPLE.balances, vacation: real(0), personalCare: real(3), vto: real(6), milestone: real(12) })
+  return only({ ...TO_SAMPLE.balances, vacation: real(0), personalCare: real(3), vto: real(6), sick: real(9), milestone: real(12) })
 }
 
 /** True when emp reports straight to the manager persona: personas by the sample chain, UKG people by their reports-to. */

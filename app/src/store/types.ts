@@ -34,6 +34,8 @@ export interface GridRow {
   status: RowStatus
   note: string
   archived: boolean
+  /** Saved in this demo session, so its recorded hours are not yet in the project's UKG baseline. */
+  live?: boolean
   /** Changed since it was last submitted; kept on the line so a draft survives leaving the screen. */
   unsent?: boolean
   paycode?: string
@@ -200,7 +202,7 @@ export interface InboxItem {
 }
 
 export interface DemoState {
-  v: 4
+  v: 5
   seedWeek: string
   persona: PersonaId
   /** Set while a manager works on a direct report's hours (UKG-style employee switcher). */
@@ -212,7 +214,10 @@ export interface DemoState {
   settings: Settings
   punches: Record<string, Punch[]>
   comments: Record<string, Record<string, string>>
+  /** Timecard approval per day: employee → date → approver name (DEC-110: marks the day, does not lock it). */
   tcAppr: Record<string, Record<string, string>>
+  /** Employee approval requests for a date range: employee → requests, newest last. */
+  tcReqs?: Record<string, { start: string; end: string; at: string; status?: "rejected"; note?: string; by?: string; decidedAt?: string }[]>
   hidden: Record<string, Record<string, boolean>>
   grid: Record<string, Record<string, GridWeek>>
   approvals: Approval[]
@@ -232,4 +237,15 @@ export interface DemoState {
   missedPunches?: MissedPunchRequest[]
   /** Notification channels each person chose, per kind. Defaults: in-app on, email off. */
   notifyPrefs?: Record<string, Record<string, NotifyChannels>>
+  /** Pay code edits a manager added on the timecard: employee → edits (UKG Pay code + Amount). */
+  pcEdits?: Record<string, ManagerPaycode[]>
 }
+
+export interface ManagerPaycode { id: string; date: string; paycode: string; hours: number; /** Code of the holiday or leave row this edit replaces (hours 0 = removed). */ replaces?: string }
+
+/** One change in a manager's timecard Save, as in the UKG timecard grid. */
+export type TimecardChange =
+  /** Add (no id), change, or delete (time "") a punch. */
+  | { kind: "punch"; id?: string; date: string; type: PunchType; time: string; proj?: string | null; task?: string | null; labor?: Labor | null }
+  /** Add (no id), change, or delete (hours null) a pay code edit. */
+  | { kind: "pay"; id?: string; date: string; paycode: string; hours: number | null; replaces?: string }

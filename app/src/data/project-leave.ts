@@ -14,6 +14,8 @@ const COLLEAGUES: [string, number, number, Absence["status"]][] = [
   ["daniel", 15, 17, "Approved"], ["grace", 22, 23, "Submitted"],
   ["hannah", 9, 10, "Approved"], ["tom", 8, 8, "Approved"], ["sophie", 24, 28, "Approved"],
   ["mia", 9, 10, "Approved"], ["felix", 20, 21, "Submitted"], ["jonas", 2, 3, "Approved"],
+  ["000111336", 15, 17, "Approved"], ["000095047", 22, 23, "Submitted"], ["000094682", 24, 28, "Approved"],
+  ["000107681", 4, 5, "Approved"], ["000079449", 11, 11, "Submitted"], ["004009897", 18, 22, "Approved"],
   ["jan", 12, 12, "Approved"], ["piotr", 18, 19, "Approved"], ["ola", 25, 26, "Submitted"],
 ]
 
@@ -52,8 +54,8 @@ export const DAYS = 30 // six working weeks
 
 /** People away in the next six weeks, as the viewer may see them. */
 export function awayCount(code: string, persona: string, requests: TimeOffRequest[], mode: LeaveVisibility) {
-  const { rows, others } = away(code, persona, requests, mode)
-  return rows.length + new Set(others.map(a => a.who)).size
+  const { abs, rows, others } = away(code, persona, requests, mode)
+  return rows.filter(m => abs.some(a => a.who === m.id)).length + new Set(others.map(a => a.who)).size
 }
 
 export function away(code: string, persona: string, requests: TimeOffRequest[], mode: LeaveVisibility) {
@@ -62,7 +64,9 @@ export function away(code: string, persona: string, requests: TimeOffRequest[], 
   const ids = new Set(team.map(m => m.id))
   const abs = allAbsences(requests).filter(a => ids.has(a.who) && a.start <= days[DAYS - 1] && days[0] <= a.end)
   const names = mode === "project" || isLead(persona, code)
-  const rows = team.filter(m => (names || m.id === persona) && abs.some(a => a.who === m.id))
+  // The whole visible team, people with time off first (Jorge 2026-11-26), so leads see who is available too.
+  const off = (m: TeamMember) => abs.some(a => a.who === m.id) ? 0 : 1
+  const rows = team.filter(m => names || m.id === persona).sort((a, b) => off(a) - off(b))
   const others = names ? [] : abs.filter(a => a.who !== persona)
   return { days, abs, rows, others, names }
 }

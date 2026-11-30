@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { PageHeader } from "@/components/app/common"
+import { PageHeader, MetaPill, Toolbar, ToolbarDivider } from "@/components/app/common"
 import { ResponsivePanel } from "@/components/app/responsive-panel"
 import { MetaTag, Notice, StatusPill } from "@/components/app/status"
 import { PERSONAS, type PersonaId } from "@/data/reference-data"
@@ -72,6 +72,8 @@ export default function TeamView() {
     <div className="space-y-5">
       <PageHeader
         title="My team"
+        pill={<MetaPill tone="neutral">{all.length} people</MetaPill>}
+        hideDescriptionOnMobile
         description="Your direct reports and everyone below them, following the UKG reporting lines. Open a person to see their leave, projects and recent hours."
         actions={<MetaTag>UKG via CloudApper UAT · synced {ORG_SYNCED}</MetaTag>}
       />
@@ -97,21 +99,23 @@ export default function TeamView() {
         <Stat label="Away · next 30 days" value={away} className="col-span-2 sm:col-span-1" />
       </dl>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <ToggleGroup type="single" variant="outline" value={scope} onValueChange={v => v && setScope(v as typeof scope)} aria-label="Who to show">
-          <ToggleGroupItem value="direct">Direct ({direct})</ToggleGroupItem>
-          <ToggleGroupItem value="all">Direct + indirect ({all.length})</ToggleGroupItem>
-        </ToggleGroup>
-        <ToggleGroup type="single" variant="outline" value={pay} onValueChange={v => v && setPay(v as typeof pay)} aria-label="Pay type">
-          <ToggleGroupItem value="any">All</ToggleGroupItem>
-          <ToggleGroupItem value="hourly">Hourly</ToggleGroupItem>
-          <ToggleGroupItem value="salary">Salaried</ToggleGroupItem>
-        </ToggleGroup>
+      <Toolbar className="flex-wrap">
         <label className="relative min-w-56 flex-1">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, job or person number" className="pl-9" aria-label="Search team" />
+          <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, job or person number" className="h-10 border-transparent bg-muted/50 pl-9 shadow-none hover:bg-muted" aria-label="Search team" />
         </label>
-      </div>
+        <ToolbarDivider className="max-md:hidden" />
+        <ToggleGroup type="single" value={scope} onValueChange={v => v && setScope(v as typeof scope)} aria-label="Who to show">
+          <ToggleGroupItem value="direct" className="h-10 px-3">Direct ({direct})</ToggleGroupItem>
+          <ToggleGroupItem value="all" className="h-10 px-3">Direct + indirect ({all.length})</ToggleGroupItem>
+        </ToggleGroup>
+        <ToolbarDivider className="max-md:hidden" />
+        <ToggleGroup type="single" value={pay} onValueChange={v => v && setPay(v as typeof pay)} aria-label="Pay type">
+          <ToggleGroupItem value="any" className="h-10 px-3">All</ToggleGroupItem>
+          <ToggleGroupItem value="hourly" className="h-10 px-3">Hourly</ToggleGroupItem>
+          <ToggleGroupItem value="salary" className="h-10 px-3">Salaried</ToggleGroupItem>
+        </ToggleGroup>
+      </Toolbar>
 
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <p aria-live="polite">

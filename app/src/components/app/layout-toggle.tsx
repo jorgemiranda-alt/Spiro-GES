@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
 import type { TimecardLayout } from "@/store/types"
 
-/** Classic (UKG-style grid) or Modern (project cards). Stakeholders flip it during reviews. */
+/** Project hours layout: Grid (UKG-style weekly grid) or Cards (one card per project). Stakeholders flip it during reviews. */
 export function LayoutToggle({ className }: { className?: string }) {
   const layout = useDemo(st => st.s.settings.layout)
   const setLayout = useDemo(st => st.setLayout)

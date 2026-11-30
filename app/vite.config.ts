@@ -5,6 +5,8 @@ import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
 
+import { cloudflare } from "@cloudflare/vite-plugin";
+
 const legacyRoot = path.resolve(import.meta.dirname, "../public")
 
 /**
@@ -34,24 +36,19 @@ function legacyAssets(): Plugin {
 
 export default defineConfig({
   base: "./",
-  plugins: [
-    react(),
-    tailwindcss(),
-    legacyAssets(),
-    VitePWA({
-      registerType: "autoUpdate",
-      injectRegister: "auto",
-      // The hand-maintained manifest in public/ stays the source of truth.
-      manifest: false,
-      workbox: {
-        globPatterns: ["**/*.{js,css,html,woff2,png,webmanifest}"],
-        globIgnores: ["journeys/**", "legacy/**"],
-        navigateFallback: "index.html",
-        navigateFallbackDenylist: [/\/legacy\//],
-        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-      },
-    }),
-  ],
+  plugins: [react(), tailwindcss(), legacyAssets(), VitePWA({
+    registerType: "autoUpdate",
+    injectRegister: "auto",
+    // The hand-maintained manifest in public/ stays the source of truth.
+    manifest: false,
+    workbox: {
+      globPatterns: ["**/*.{js,css,html,woff2,png,webmanifest}"],
+      globIgnores: ["journeys/**", "legacy/**"],
+      navigateFallback: "index.html",
+      navigateFallbackDenylist: [/\/legacy\//],
+      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+    },
+  }), cloudflare()],
   // preserveSymlinks: OneDrive reparse points make the bundler resolve packages to paths it then rejects.
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") }, preserveSymlinks: true },
   server: { fs: { allow: [path.resolve(import.meta.dirname, "..")] } },

@@ -1,45 +1,24 @@
-import { ArrowRightLeft } from "lucide-react"
+import { useState } from "react"
+import { ArrowRightLeft, CalendarDays, CircleCheck, Pencil } from "lucide-react"
+import { useActingFor } from "@/components/app/employee-switcher"
+import { Details, ManagerGrid, type DetailsProps } from "./manager-grid"
+import { isManager } from "@/features/time-off/time-off-model"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Highlightable, JourneyTags } from "@/components/app/common"
 import { StatusPill } from "@/components/app/status"
 import { MissedPill } from "@/features/missed-punch/request-panel"
-import { LABOR, PROJECTS, laborTaskName } from "@/data/reference-data"
+import { PROJECTS, laborTaskName } from "@/data/reference-data"
 import { fmtClock, fmtDay, fmtH, parseYmd, todayStr, tsTime } from "@/lib/dates"
-import { laborDefaults, type Day, type Segment } from "@/lib/engine"
+import { laborDefaults, type Day, type PaycodeEdit, type Segment } from "@/lib/engine"
+import { typeLabel } from "@/features/time-off/time-off-model"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import type { Labor, Punch } from "@/store/types"
-
-interface DetailsProps {
-  title: string
-  rows: [string, string][]
-  labor: Partial<Labor>
-}
-
-function Details({ title, rows, labor }: DetailsProps) {
-  const fields = [labor.project && (LABOR.opts.proj.find(x => x.v === labor.project)?.l || labor.project), laborTaskName(labor.task), labor.tc, labor.func].filter(Boolean)
-  return (
-    <div className="space-y-3">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-muted-foreground">{k}</dt>
-            <dd className="font-medium">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="rounded-xl bg-muted px-3 py-2.5 text-sm">
-        <div className="mb-0.5 text-xs font-medium text-muted-foreground">Labor category</div>
-        {fields.length ? fields.join(", ") : <span className="text-muted-foreground">No labor category recorded.</span>}
-      </div>
-    </div>
-  )
-}
+import type { Punch } from "@/store/types"
 
 function Cell({ children, details, className, label }: { children: React.ReactNode; details: DetailsProps; className?: string; label: string }) {
+  const [open, setOpen] = useState(false)
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -57,15 +36,38 @@ function Cell({ children, details, className, label }: { children: React.ReactNo
 }
 
 /** Exceptions (late in, early out, short break…) are deliberately not shown on My Timecard. */
-export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[]; locked: boolean }) {
+/** Approved days carry a soft tint and a check (UKG shows them shaded), but stay editable (DEC-110). */
+function ApprovedMark({ by }: { by: string }) {
+  const { at } = useT()
+  const label = at("tcaApprovedBy", { who: by })
+  return <CircleCheck className="size-4 shrink-0 text-success" role="img" aria-label={label}><title>{label}</title></CircleCheck>
+}
+
+const editHours = (d: Day) => d.edits.reduce((a, e) => a + e.hours, 0)
+/** The holiday name in small print under the date (DEC-118). */
+const editName = (lang: string, e: PaycodeEdit) => (e.holiday ? e.label : typeLabel(lang, e.code))
+const holidayOf = (d: Day) => d.edits.find(e => e.holiday)?.label
+
+/** A paycode edit row's label: the paycode, and the holiday name when it differs. */
+function EditPill({ e, className }: { e: PaycodeEdit; className?: string }) {
+  const { lang } = useT()
+  return <StatusPill tone="info" icon={CalendarDays} className={className}>{e.paycode || typeLabel(lang, e.code)}</StatusPill>
+}
+
+export function ClassicTimecard({ emp, days, locked, approved = {} }: { emp: string; days: Day[]; locked: boolean; approved?: Record<string, string> }) {
   const { lang, t } = useT()
   const today = todayStr()
+  // A manager edits a report's timecard, or their own, in place, as in UKG (DEC-125, DEC-127).
+  const actingFor = useActingFor()
   const punchLabel = (p: Punch) => ({ IN: t("punchIn"), OUT: t("punchOut"), XFER: t("transfer"), BRK_S: t("startBreak"), BRK_E: t("endBreak") }[p.type] || p.type)
 
   const rows = days.flatMap(d => {
-    const segs: (Segment | null)[] = d.segs.length ? d.segs : [null]
-    const dow = parseYmd(d.date).getDay(), weekend = dow === 0 || dow === 6, isToday = d.date === today
-    return segs.map((s, i) => {
+    // Paycode edits (holidays, approved leave) follow the punched segments as their own rows, as in UKG.
+    const items: ({ s: Segment | null; e?: PaycodeEdit })[] = [...d.segs.map(s => ({ s })), ...d.edits.map(e => ({ s: null, e }))]
+    const segs = items.length ? items : [{ s: null }]
+    const hol = holidayOf(d), paid = d.daily + editHours(d)
+    const dow = parseYmd(d.date).getDay(), weekend = dow === 0 || dow === 6, isToday = d.date === today, by = approved[d.date]
+    return segs.map(({ s, e }, i) => {
       const first = i === 0, last = i === segs.length - 1
       const inP = s?.in.p, outP = s?.out?.p
       const labor = (s && (s.labor || laborDefaults(emp))) || {}
@@ -84,25 +86,30 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
             first && "border-t border-t-border",
             weekend && "bg-muted/40",
             isToday && "bg-primary-soft/50",
+            by && "bg-success-soft/70",
           )}
         >
-          <th scope="row" className={cn("sticky left-0 z-10 h-13 w-36 px-3 py-1 text-left align-middle font-medium whitespace-nowrap", isToday ? "bg-[color-mix(in_oklab,var(--primary-soft)_50%,var(--card))]" : weekend ? "bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))]" : "bg-card")}>
+          <th scope="row" className={cn("sticky left-0 z-10 h-13 w-36 px-3 py-1 text-left align-middle font-medium whitespace-nowrap", by ? "bg-[color-mix(in_oklab,var(--success-soft)_70%,var(--card))]" : isToday ? "bg-[color-mix(in_oklab,var(--primary-soft)_50%,var(--card))]" : weekend ? "bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))]" : "bg-card")}>
             {first && (
               <span className="flex items-center gap-2">
                 {fmtDay(d.date, lang)}
                 {isToday && <span className="size-1.5 rounded-full bg-primary" aria-label={t("today")} />}
+                {by && <ApprovedMark by={by} />}
               </span>
             )}
+            {first && hol && <span className="block text-[11px] leading-tight font-normal text-muted-foreground">{hol}</span>}
           </th>
           <td className="px-1 py-1">
             {s?.missingIn ? <MissedPill type="IN" date={d.date} after={s.out!.t} locked={locked} className="ml-2" /> : s && inP && (
               <Cell label={`${punchLabel(inP)} ${fmtClock(s.in.t, lang)}. Open punch details`} details={punchDetails(inP)}>
                 {fmtClock(s.in.t, lang)}
+                {inP.edited && <Pencil className="size-3 text-muted-foreground" role="img" aria-label="Edited" />}
                 {s.in.kind === "Break end" && <span className="text-xs text-muted-foreground">(brk)</span>}
               </Cell>
             )}
           </td>
           <td className="px-1 py-1">
+            {e && <span className="flex items-center gap-2"><EditPill e={e} className="ml-2" /><span className="truncate text-muted-foreground">{editName(lang, e)}</span></span>}
             {s && (
               <Cell
                 className="max-w-64 min-w-40"
@@ -126,12 +133,13 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
             ) : s.out && outP ? (
               <Cell label={`${punchLabel(outP)} ${fmtClock(s.out.t, lang)}. Open punch details`} details={punchDetails(outP)}>
                 {fmtClock(s.out.t, lang)}
+                {outP.edited && <Pencil className="size-3 text-muted-foreground" role="img" aria-label="Edited" />}
                 {s.out.kind === "Break" && <span className="text-xs text-muted-foreground">(brk)</span>}
               </Cell>
             ) : null)}
           </td>
-          <td className="px-3 py-1 text-right tabular-nums">{s && s.hours ? fmtH(s.hours, lang) : ""}</td>
-          <td className="px-3 py-1 text-right font-medium tabular-nums">{last && d.daily ? fmtH(d.daily, lang) : ""}</td>
+          <td className="px-3 py-1 text-right tabular-nums">{s && s.hours ? fmtH(s.hours, lang) : e ? fmtH(e.hours, lang) : ""}</td>
+          <td className="px-3 py-1 text-right font-medium tabular-nums">{last && paid ? fmtH(paid, lang) : ""}</td>
           <td className="px-3 py-1 text-right text-muted-foreground tabular-nums">{last && d.cum && d.date <= today ? fmtH(d.cum, lang) : ""}</td>
         </tr>
       )
@@ -140,7 +148,8 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
 
   return (
     <Highlightable hl="timecard-grid">
-      <ClassicDayList days={days} locked={locked} />
+      <ClassicDayList days={days} locked={locked} approved={approved} />
+      {(actingFor || isManager(emp)) && !locked ? <ManagerGrid emp={emp} days={days} who={actingFor} /> : (
       <div className="hidden overflow-hidden rounded-2xl border bg-card shadow-soft sm:block">
       <div className="overflow-x-auto">
         <table className={cn("w-full min-w-[760px] border-collapse text-sm", locked && "[&_button]:cursor-default")}>
@@ -159,16 +168,17 @@ export function ClassicTimecard({ emp, days, locked }: { emp: string; days: Day[
         </table>
       </div>
       </div>
+      )}
     </Highlightable>
   )
 }
 
 /** Phones: one grouped list, like a native settings-style table. Days with punches show their segments;
     days without collapse to a single quiet line, so a week fits in about one screen. */
-function ClassicDayList({ days, locked }: { days: Day[]; locked: boolean }) {
+function ClassicDayList({ days, locked, approved }: { days: Day[]; locked: boolean; approved: Record<string, string> }) {
   const { lang, t } = useT()
   const today = todayStr()
-  const total = days[6]?.cum || 0
+  const total = days.at(-1)?.cum || 0
   return (
     <div className="space-y-3 sm:hidden">
       <div className="rounded-2xl bg-primary px-4 py-3 text-primary-foreground shadow-soft">
@@ -178,15 +188,16 @@ function ClassicDayList({ days, locked }: { days: Day[]; locked: boolean }) {
         </div>
       </div>
     <ol className="divide-y overflow-hidden rounded-2xl border bg-card shadow-soft">
-      {days.map(d => (
-        <li key={d.date} className={cn(d.date === today && "bg-primary-soft/40")}>
-          <div className={cn("flex min-h-12 items-center justify-between gap-3 px-4", d.segs.length ? "pt-3 pb-1" : "py-2")}>
-            <span className={cn("flex items-center gap-2", d.segs.length ? "font-semibold" : "text-muted-foreground")}>
-              {fmtDay(d.date, lang)}
+      {days.map(d => { const busy = d.segs.length + d.edits.length > 0, hol = holidayOf(d); return (
+        <li key={d.date} className={cn(d.date === today && "bg-primary-soft/40", approved[d.date] && "bg-success-soft/70")}>
+          <div className={cn("flex min-h-12 items-center justify-between gap-3 px-4", busy ? "pt-3 pb-1" : "py-2")}>
+            <span className={cn("flex items-center gap-2", busy ? "font-semibold" : "text-muted-foreground")}>
+              <span>{fmtDay(d.date, lang)}{hol && <span className="block text-[11px] leading-tight font-normal text-muted-foreground">{hol}</span>}</span>
               {d.date === today && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">{t("today")}</span>}
+              {approved[d.date] && <ApprovedMark by={approved[d.date]} />}
             </span>
-            {d.segs.length
-              ? <span className="text-sm font-semibold tabular-nums">{fmtH(d.daily, lang)} h</span>
+            {busy
+              ? <span className="text-sm font-semibold tabular-nums">{fmtH(d.daily + editHours(d), lang)} h</span>
               : <span className="text-sm text-muted-foreground">{d.sched && d.date < today ? t("absent") : "—"}</span>}
           </div>
           {d.segs.length > 0 && (
@@ -211,8 +222,19 @@ function ClassicDayList({ days, locked }: { days: Day[]; locked: boolean }) {
               ))}
             </ul>
           )}
+          {d.edits.length > 0 && (
+            <ul className="pb-2">
+              {d.edits.map((e, i) => (
+                <li key={i} className="flex items-center gap-3 px-4 py-2">
+                  <EditPill e={e} />
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{!e.holiday && editName(lang, e)}</span>
+                  <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{fmtH(e.hours, lang)} h</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </li>
-      ))}
+      )})}
     </ol>
     </div>
   )
@@ -227,7 +249,7 @@ export function TimecardTotals({ days }: { days: Day[] }) {
     const k = `${s.proj || ""}|${s.task || ""}`
     by.set(k, (by.get(k) || 0) + s.hours)
   }))
-  const total = days[6]?.cum || 0
+  const total = days.at(-1)?.cum || 0
   return (
     <Highlightable hl="totals" className="rounded-2xl border bg-card p-5 shadow-soft">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">

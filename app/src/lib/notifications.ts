@@ -16,6 +16,8 @@ export const CATALOG = [
   { id: "ph_budget", kind: "project", label: "Budget alert (75% / 91% / 100% / over budget)", who: "employee", mute: true },
   { id: "ph_approve", kind: "project", label: "Project hours to approve", who: "manager", mute: false },
   { id: "ph_decision", kind: "project", label: "Project hours approved / rejected / auto-approved", who: "employee", mute: false },
+  { id: "tc_request", kind: "project", label: "Timecard approval request", who: "manager", mute: false },
+  { id: "tc_decision", kind: "project", label: "Timecard approved / approval removed", who: "employee", mute: false },
   { id: "mp_weekly", kind: "punch", label: "Missed punch (weekly summary, Friday 5 p.m.)", who: "employee", mute: false },
   { id: "mp_approve", kind: "punch", label: "Missed punch request to approve", who: "manager", mute: false },
   { id: "mp_remind", kind: "punch", label: "Missed punch approval reminder", who: "manager", mute: false },

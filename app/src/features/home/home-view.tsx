@@ -7,7 +7,9 @@ import { StatusPill, type Tone } from "@/components/app/status"
 import { PERSONAS, PROJECTS, type ViewId } from "@/data/reference-data"
 import { balancesFor } from "@/data/time-off"
 import { locale, parseYmd, todayStr, ymd } from "@/lib/dates"
-import { assigned, burn } from "@/lib/engine"
+import { burn } from "@/lib/engine"
+import { visibleProjects } from "@/data/project-plans"
+import { useUI } from "@/store/ui"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
@@ -20,7 +22,7 @@ import { teamQueue as punchQueue } from "@/features/missed-punch/missed-punch-mo
 type BudgetState = "over" | "near" | "watch" | "within"
 // Green 1–74% of estimate, yellow 75–90%, red 91% and up (same thresholds as the project dashboard).
 const STATE_TONE: Record<BudgetState, Tone> = { over: "danger", near: "warning", watch: "warning", within: "neutral" }
-const BAR: Record<BudgetState, string> = { over: "bg-destructive", near: "bg-orange-500", watch: "bg-yellow-400", within: "bg-muted-foreground/50" }
+const BAR: Record<BudgetState, string> = { over: "bg-destructive", near: "bg-orange-500", watch: "bg-yellow-400", within: "bg-success" }
 
 function Track({ pct, state, label }: { pct: number; state: BudgetState; label: string }) {
   return (
@@ -29,6 +31,20 @@ function Track({ pct, state, label }: { pct: number; state: BudgetState; label: 
       <i className="absolute inset-y-0 left-3/4 w-px bg-card/90" aria-hidden />
       <i className="absolute inset-y-0 left-[91%] w-px bg-card/90" aria-hidden />
     </div>
+  )
+}
+
+/** Project name on Home; opens the same project on the project dashboard. */
+function ProjectLink({ r, onOpen }: { r: { code: string; project: (typeof PROJECTS)[string] }; onOpen: (code: string) => void }) {
+  return (
+    <button type="button" onClick={() => onOpen(r.code)} className="group -m-1.5 flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-left hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium group-hover:underline">{r.project.name} <span className="text-sm font-normal text-muted-foreground tabular-nums">{r.code}</span></span>
+        <span className="block truncate text-sm text-muted-foreground">{r.project.client}{r.project.show && r.project.show !== "—" ? ` · ${r.project.show}` : ""}</span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="sr-only">Open in project dashboard</span>
+    </button>
   )
 }
 
@@ -41,11 +57,11 @@ export default function HomeView() {
   const manager = emp === "oliver"
   const fmt = (v: number) => Number(v || 0).toLocaleString(locale(lang), { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
-  const codes = manager ? Object.keys(PROJECTS).filter(c => PROJECTS[c].approver === "oliver") : assigned(s, emp)
-  const rows = codes.map(code => {
+  // Same ongoing projects, in the same numbers, as the project dashboard.
+  const rows = visibleProjects(emp, s.odooAssignments[emp]).map(code => {
     const project = PROJECTS[code], b = burn(s, code)
-    return { code, project, actual: b.used, estimate: b.est, pct: b.pct, remaining: b.est - b.used }
-  }).filter(r => r.project.active && !r.project.startIn).sort((a, b) => b.pct - a.pct || b.actual - a.actual)
+    return { code, project, actual: b.used, estimate: b.est, pct: b.pct, remaining: b.est - b.used, pend: b.pend }
+  }).sort((a, b) => b.pct - a.pct || b.actual - a.actual)
   // Projects without an Odoo estimate (e.g. UKG labor projects) still list their actual hours; totals use estimated ones only.
   const estimated = rows.filter(r => r.estimate > 0)
   const totalEst = estimated.reduce((a, r) => a + r.estimate, 0), totalAct = estimated.reduce((a, r) => a + r.actual, 0)
@@ -54,6 +70,7 @@ export default function HomeView() {
   const stateOf = (p: number): BudgetState => (p >= 100 ? "over" : p >= 91 ? "near" : p >= 75 ? "watch" : "within")
   const stateLabel = (st: BudgetState) => ht(st === "over" ? "overEstimate" : st === "near" ? "nearEstimate" : st === "watch" ? "watchEstimate" : "withinEstimate")
 
+  const openProject = (code: string) => { useUI.getState().focusProject(code); go("projects") }
   const openTimeOff = (opts: { scope?: "mine" | "team"; startRequest?: boolean; filter?: string }) => {
     useTimeOffIntent.getState().set(opts)
     go("timeoff")
@@ -118,10 +135,7 @@ export default function HomeView() {
                   const st = stateOf(r.pct)
                   if (!r.estimate) return (
                     <li key={r.code} className="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                      <div className="min-w-0">
-                        <div className="truncate font-medium">{r.project.name} <span className="text-sm font-normal text-muted-foreground tabular-nums">{r.code}</span></div>
-                        <div className="truncate text-sm text-muted-foreground">{r.project.client}</div>
-                      </div>
+                      <ProjectLink r={r} onOpen={openProject} />
                       <div className="flex items-center justify-between gap-3 text-sm">
                         <span className="tabular-nums"><b>{fmt(r.actual)}</b> h {ht("actualShort").toLowerCase()}</span>
                         <StatusPill tone="neutral">{ht("noEstimate")}</StatusPill>
@@ -131,10 +145,7 @@ export default function HomeView() {
                   const remaining = r.remaining >= 0 ? `${fmt(r.remaining)} ${ht("hoursShort")}` : `${fmt(Math.abs(r.remaining))} ${ht("hoursOver")}`
                   return (
                     <li key={r.code} className="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                      <div className="min-w-0">
-                        <div className="truncate font-medium">{r.project.name} <span className="text-sm font-normal text-muted-foreground tabular-nums">{r.code}</span></div>
-                        <div className="truncate text-sm text-muted-foreground">{r.project.client}{r.project.show && r.project.show !== "—" ? ` · ${r.project.show}` : ""}</div>
-                      </div>
+                      <ProjectLink r={r} onOpen={openProject} />
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap justify-between gap-x-3 text-sm">
                           <span className="tabular-nums"><b>{fmt(r.actual)}</b> / {fmt(r.estimate)} h</span>
@@ -143,7 +154,7 @@ export default function HomeView() {
                         <Track pct={r.pct} state={st} label={`${fmt(r.actual)} ${ht("hoursActualOf")} ${fmt(r.estimate)} ${ht("hoursEstimate")}. ${Math.round(r.pct)}%. ${stateLabel(st)}.`} />
                         <div className="flex items-center justify-between">
                           <StatusPill tone={STATE_TONE[st]}>{stateLabel(st)}</StatusPill>
-                          <span className="text-xs text-muted-foreground tabular-nums">{Math.round(r.pct)}% {ht("used")}</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">{r.pend > 0 && <>+{fmt(r.pend)} h awaiting approval · </>}{Math.round(r.pct)}% {ht("used")}</span>
                         </div>
                       </div>
                     </li>

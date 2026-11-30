@@ -1,7 +1,8 @@
 /* Punch, timecard and project-hours rules, ported from the original prototype as pure functions. */
-import { ELIGIBLE_STAGES, LABOR, PERSONAS, PROJECTS, laborTaskName, type LaborDefaults, type PersonaId } from "@/data/reference-data"
+import { DEMO_TASKS, ELIGIBLE_STAGES, HOLIDAYS, LABOR, PERSONAS, PROJECTS, laborTaskName, type LaborDefaults, type PersonaId } from "@/data/reference-data"
 import { hm, mins, parseYmd, periodDays, periodKey, todayStr, tsDate, tsTime } from "./dates"
 import type { DemoState, GridWeek, Labor, ModernEntry, Punch } from "@/store/types"
+import { member, projectPlan, type ProjectPlan } from "@/data/project-plans"
 
 export const HIDE_AHEAD_DAYS = 14
 
@@ -65,20 +66,30 @@ export interface LiveState {
   labor: Labor | null
   since: string | null
   last?: Punch
+  /** Start of an open shift that passed MAX_OPEN_SHIFT_H with no Punch Out. */
+  staleSince?: string
 }
 
+/** No schedules, so an open shift is closed by age, not by midnight. */
+export const MAX_OPEN_SHIFT_H = 16 // ponytail: one global cap; make it per pay rule if night crews need longer
+
 export function liveState(s: DemoState, emp: string): LiveState {
-  const ps = dayPunches(s, emp, todayStr())
-  let st: LiveStatus = "out", proj: string | null = null, task: string | null = null, labor: Labor | null = null, since: string | null = null
+  const ps = [...(s.punches[emp] || [])].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0))
+  let st: LiveStatus = "out", proj: string | null = null, task: string | null = null, labor: Labor | null = null, startTs: string | null = null
   for (const p of ps) {
     if (p.type === "IN" || p.type === "XFER") {
+      if (p.type === "IN" || st === "out") startTs = p.t
       st = "in"; proj = p.proj; task = p.task; labor = p.labor || labor
-      if (p.type === "IN" || !since) since = tsTime(p.t)
     } else if (p.type === "BRK_S") st = "brk"
     else if (p.type === "BRK_E") st = "in"
-    else if (p.type === "OUT") st = "out"
+    else if (p.type === "OUT") { st = "out"; startTs = null }
   }
-  return { st, proj, task, labor, since, last: ps[ps.length - 1] }
+  const last = ps[ps.length - 1]
+  // Forgot to punch out: past the cap the button resets to Punch In and the open shift is flagged.
+  if (st !== "out" && startTs && (Date.now() - new Date(startTs.replace(" ", "T")).getTime()) / 3.6e6 > MAX_OPEN_SHIFT_H) {
+    return { st: "out", proj: null, task: null, labor: null, since: null, last, staleSince: startTs }
+  }
+  return { st, proj, task, labor, since: startTs ? tsTime(startTs) : null, last }
 }
 
 export interface SegEnd { t: string; kind: string; p: Punch }
@@ -103,6 +114,31 @@ export interface Day {
   daily: number
   cum: number
   sched: { start: string; end: string; brk: number } | null
+  /** Paycode edits on the day: holidays and approved leave (DEC-118). Their hours count in the cumulative total, not in `daily`. */
+  edits: PaycodeEdit[]
+}
+
+/** A UKG paycode edit: hours paid under a non-worked paycode (Holiday, PTO, Sick...). */
+export interface PaycodeEdit { code: string; label: string; hours: number; holiday?: boolean; paycode?: string; /** Set on a pay code edit a manager added on the timecard. */ id?: string }
+/** UKG paycode names as they come on the paycode edit (UAT 2026-11-26). ponytail: US names only; the sync reads them per edit. */
+const UKG_PAYCODE: Record<string, string> = { Holiday: "0222-HOL PAID HRS", vacation: "0250-Vacation" }
+
+export const holidayOn = (emp: string, date: string) => HOLIDAYS[PERSONAS[emp as PersonaId]?.country || "US"]?.[date]
+
+/** Holidays and approved leave on a date, the way UKG shows them as paycode edits.
+    Weekends only get leave a request names on its own (a one-day request), and holidays that fall on a weekday. */
+export function paycodeEdits(s: DemoState, emp: string, date: string): PaycodeEdit[] {
+  const weekend = [0, 6].includes(parseYmd(date).getDay())
+  const hol = holidayOn(emp, date)
+  const out: PaycodeEdit[] = hol && !weekend ? [{ code: "Holiday", label: hol, hours: 8, holiday: true, paycode: UKG_PAYCODE.Holiday }] : []
+  for (const r of s.timeOff?.requests || []) {
+    if (r.emp !== emp || r.status !== "Approved" || date < r.start || date > r.end || (weekend && r.start !== r.end) || hol) continue
+    out.push({ code: r.type, label: r.type, paycode: UKG_PAYCODE[r.type], hours: r.duration === "Hours" ? Number(r.hours || 0) : r.duration === "Full Day" ? 8 : 4 })
+  }
+  const mine = (s.pcEdits?.[emp] || []).filter(e => e.date === date), replaced = new Set(mine.map(e => e.replaces))
+  // ponytail: a removed holiday/leave row is a hidden 0-hour replacement, so it cannot be restored from the grid; add an undo if managers ask.
+  for (const e of mine) if (e.hours || !e.replaces) out.push({ code: e.paycode, label: e.paycode, paycode: e.paycode, hours: e.hours, id: e.id })
+  return out.filter(e => e.id || !replaced.has(e.code))
 }
 
 /** I18N keys for each exception code. */
@@ -174,9 +210,10 @@ export function buildDay(s: DemoState, emp: string, date: string): Day {
   if (sched && lastOut && !pending && mins(lastOut) < mins(sched.end) - 5)
     add("EARLY_OUT", "warn", `Out at ${lastOut}, scheduled ${sched.end}`, [...ps].reverse().find(p => p.type === "OUT")?.id)
   if (!sched && ps.length) add("UNSCHEDULED", "warn", "Worked on a day with no schedule")
-  if (sched && !ps.length && past) add("UNEXCUSED_ABSENCE", "err", "Scheduled but no punches")
+  const edits = paycodeEdits(s, emp, date)
+  if (sched && !ps.length && past && !edits.length) add("UNEXCUSED_ABSENCE", "err", "Scheduled but no punches")
   const daily = segs.reduce((a, x) => a + (x.hours || 0), 0)
-  return { date, segs, exc, daily, cum: 0, sched }
+  return { date, segs, exc, daily, cum: 0, sched, edits }
 }
 
 /** A missed-punch exception UKG reports on a past day that has no fix requested or approved yet (DEC-041). */
@@ -198,11 +235,13 @@ export function punchGaps(s: DemoState, emp: string): PunchGap[] {
   }).filter(g => !(s.missedPunches || []).some(r => r.emp === emp && r.date === g.date && r.type === g.type && (r.status === "Submitted" || r.status === "Approved")))
 }
 
-export function buildPeriod(s: DemoState, emp: string, off: number): Day[] {
+export const buildPeriod = (s: DemoState, emp: string, off: number) => buildDays(s, emp, periodDays(off))
+
+export function buildDays(s: DemoState, emp: string, dates: string[]): Day[] {
   let cum = 0
-  return periodDays(off).map(d => {
+  return dates.map(d => {
     const b = buildDay(s, emp, d)
-    cum += b.daily
+    cum += b.daily + b.edits.reduce((a, e) => a + e.hours, 0)
     b.cum = cum
     return b
   })
@@ -221,6 +260,7 @@ export const num = (v: string | number | null | undefined) => {
 export function tasksFor(emp: string, code: string): string[] {
   const p = PROJECTS[code]
   if (!p) return []
+  if (DEMO_TASKS[`${emp}|${code}`]) return DEMO_TASKS[`${emp}|${code}`]
   if (p.nonBill || p.tasks.length <= 2) return p.tasks
   const h = (t: string) => [...`${emp}|${code}|${t}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
   const mine = p.tasks.filter(t => h(t) % 3 === 0)
@@ -279,12 +319,50 @@ export const rowTotal = (h: string[]) => h.reduce((a, x) => a + (num(x) || 0), 0
 
 /* ---------- Project estimates ---------- */
 
+/** Project hours entered in this demo session, by person and task. Approved and salaried hours count as actual. */
+export interface LiveHours { emp: string; name: string; task: string; hours: number; pending: boolean }
+export function liveHours(s: DemoState, code: string): LiveHours[] {
+  const out: LiveHours[] = s.approvals.filter(a => a.proj === code && (a.status === "Approved" || a.status === "Pending"))
+    .map(a => ({ emp: a.emp, name: a.empName, task: a.task, hours: a.hours, pending: a.status === "Pending" }))
+  for (const [emp, weeks] of Object.entries(s.grid)) for (const w of Object.values(weeks)) for (const r of w.rows) {
+    if (!r.live || r.proj !== code || r.status !== "Recorded") continue
+    out.push({ emp, name: PERSONAS[emp as PersonaId]?.name ?? emp, task: r.task, hours: r.h.reduce((a, h) => a + (num(h) || 0), 0), pending: false })
+  }
+  // Punched time on the project: a closed segment with a punch made in this session is in UKG as actual hours.
+  for (const [emp, ps] of Object.entries(s.punches)) {
+    const dates = [...new Set(ps.filter(p => p.sync !== "seed").map(p => p.t.slice(0, 10)))]
+    for (const d of dates) for (const seg of buildDay(s, emp, d).segs) {
+      if (seg.proj !== code || !seg.out || !seg.hours || (seg.in.p.sync === "seed" && seg.out.p.sync === "seed")) continue
+      out.push({ emp, name: PERSONAS[emp as PersonaId]?.name ?? emp, task: seg.task || "", hours: seg.hours, pending: false })
+    }
+  }
+  return out
+}
+
 export function burn(s: DemoState, code: string) {
-  const p = PROJECTS[code]
-  const appr = s.approvals.filter(a => a.proj === code && a.status === "Approved").reduce((x, a) => x + a.hours, 0)
-  const pend = s.approvals.filter(a => a.proj === code && a.status === "Pending").reduce((x, a) => x + a.hours, 0)
-  const used = p.used + appr
+  const p = PROJECTS[code], live = liveHours(s, code)
+  const used = p.used + live.filter(x => !x.pending).reduce((a, x) => a + x.hours, 0)
+  const pend = live.filter(x => x.pending).reduce((a, x) => a + x.hours, 0)
   return { est: p.est, used, pend, pct: p.est ? (used / p.est) * 100 : 0 }
+}
+
+/** The dashboard plan with this session's actual hours added to the person and task they were entered for. */
+export function livePlan(s: DemoState, code: string): ProjectPlan & { pending: number } {
+  const plan: ProjectPlan = structuredClone(projectPlan(code))
+  const live = liveHours(s, code)
+  for (const x of live.filter(x => !x.pending && x.hours)) {
+    const task = plan.tasks.find(t => t.name === x.task) || plan.tasks[0]
+    if (!task) break
+    const sub = task.subtasks.find(st => st.people.some(a => a.member === x.emp)) || task.subtasks[0]
+    const a = sub.people.find(a => a.member === x.emp)
+    if (a) a.actual += x.hours
+    else sub.people.push({ member: x.emp, scoped: 0, actual: x.hours })
+    sub.actual += x.hours; task.actual += x.hours; plan.actual += x.hours
+    const m = plan.team.find(m => m.member.id === x.emp)
+    if (m) m.actual += x.hours
+    else plan.team.push({ member: { ...member(x.emp), name: x.name }, scoped: 0, actual: x.hours })
+  }
+  return { ...plan, pending: live.filter(x => x.pending).reduce((a, x) => a + x.hours, 0) }
 }
 
 /* ---------- Modern hourly timecard ---------- */

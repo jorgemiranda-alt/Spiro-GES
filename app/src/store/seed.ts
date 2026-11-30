@@ -1,4 +1,4 @@
-import { AVA_PN, LABOR, PROJECTS, SALARY_PROJECTS } from "@/data/reference-data"
+import { AVA_PN, LABOR, PFIZER, PROJECTS, SALARY_PROJECTS } from "@/data/reference-data"
 import { ORG_ENTRIES } from "@/data/org.generated"
 import { TO_SAMPLE, timeOffSeed, ukgRequests } from "@/data/time-off"
 import { punchGaps, tasksFor } from "@/lib/engine"
@@ -21,7 +21,7 @@ function seedDay(date: string, pattern: Step[]): Punch[] {
 
 export function seed(): DemoState {
   const st: DemoState = {
-    v: 4, seedWeek: periodKey(0), persona: "maya", lang: "en", view: "punch", period: 0, seq: 1000,
+    v: 5, seedWeek: periodKey(0), persona: "maya", lang: "en", view: "punch", period: 0, seq: 1000,
     settings: { simDuplicatePunchError: false, tags: false, hideViewAs: false, layout: "classic" },
     punches: { ava: [] }, comments: { ava: {} }, tcAppr: {}, hidden: {},
     grid: { maya: {}, emma: {}, sanne: {} }, approvals: [], txns: [], audit: [],
@@ -49,8 +49,8 @@ export function seed(): DemoState {
   })
   // Joseph Trent (salaried PM): Account Services on real Odoo projects; hours are sample, UAT has no salaried hours yet.
   const J = SALARY_PROJECTS, AS = "Account Services"
-  st.grid.maya[periodKey(-1)] = { rows: [row(J.cpc, AS, [3, 4, 3, 2.5, 3], "Recorded"), row(J.etl, AS, [2, 3, 4, 3.5, 2], "Recorded"), row(J.pri, AS, [1, 1, 1.5, 1, 1], "Recorded"), row("OTHER", "Meetings › Department", [1.5, 1, 1, 2, 2], "Recorded")] }
-  st.grid.maya[periodKey(0)] = { rows: [row(J.cpc, AS, [3, 2.5]), row(J.pri, AS, [1.5, 2]), row(J.etl, AS, [2, 1.5]), row("OTHER", "Meetings › Department", [1.5])] }
+  st.grid.maya[periodKey(-1)] = { rows: [row(J.avma, AS, [3, 4, 3, 2.5, 3], "Recorded"), row(J.nov, AS, [2, 3, 4, 3.5, 2], "Recorded"), row(PFIZER, AS, [1, 1, 1.5, 1, 1], "Recorded"), row("OTHER", "Meetings › Department", [1.5, 1, 1, 2, 2], "Recorded")] }
+  st.grid.maya[periodKey(0)] = { rows: [row(J.avma, AS, [3, 2.5]), row(PFIZER, AS, [1.5, 2]), row(J.nov, AS, [2, 1.5]), row("OTHER", "Meetings › Department", [1.5])] }
 
   // Approval queue for other employees.
   // `dueIn`: hours until the DEC-070 rule approves it; a past deadline shows an auto-approval on first load.
@@ -164,7 +164,7 @@ export function load(): DemoState {
       const known = (c: string | null | undefined) => !c || !!PROJECTS[c]
       const stale = s && (Object.values(s.grid || {}).some(w => Object.values(w).some(x => x.rows.some(r => !known(r.proj))))
         || Object.values(s.punches || {}).some(ps => ps.some(x => !known(x.proj))))
-      if (s && s.v === 4 && s.seedWeek === periodKey(0) && !stale) {
+      if (s && s.v === 5 && s.seedWeek === periodKey(0) && !stale) {
         s.inbox ||= seedInbox()
         if (!s.missedPunches) seedMissedPunches(s)
         // Saved before the UKG leave snapshot was added: add the team's real leave once.

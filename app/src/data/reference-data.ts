@@ -69,23 +69,51 @@ export const REASONS = ["Forgot to punch","Wrong time recorded","Wrong project",
 
 /* ---------- UKG Pro WFM labor-category defaults (simulated) ---------- */
 export const PAYCODES = ["Hours Worked"];
+
+/** Company holidays by UKG country, as UKG posts them: a Holiday paycode edit on the timecard (DEC-118).
+    ponytail: fixed sample list; the real sync reads the paycode edits off the UKG timecard, which also carry approved leave. */
+export const HOLIDAYS: Record<string, Record<string, string>> = {
+  US: { "2026-11-26": "Thanksgiving Day", "2026-11-27": "Thanksgiving Friday", "2026-12-24": "Christmas Eve", "2026-12-25": "Christmas Day", "2027-01-01": "New Year's Day" },
+  UK: { "2026-12-25": "Christmas Day", "2026-12-28": "Boxing Day (substitute)", "2027-01-01": "New Year's Day" },
+  NL: { "2026-12-25": "Eerste Kerstdag", "2026-12-26": "Tweede Kerstdag", "2027-01-01": "Nieuwjaarsdag" },
+};
 export const LABOR: { opts: { proj: LaborProject[]; tc: string[]; func: string[] }; byPersona: Record<string, LaborDefaults> } = {
  opts:{
-  // Simulated UKG labor-category values. These are separate from the Odoo project/task lists below.
+  // Real UKG UAT labor-category values (static, from the Hourly Timecard extract, spiro-app/data/uat-extract/timecards.json; DEC-128).
+  // Project = UKG Project name without the customer (privacy). Task is not used (99.1% blank in UKG, N5), so no project needs one.
+  // ponytail: only values seen in the extract; read /v2/commons/labor_categories + labor_entries/apply_read when the live sync is built.
   proj:[
-   {v:"LC-PROJ-01",l:"Client Services",taskReq:true,tasks:["LC-TASK-01 · Planning","LC-TASK-02 · Delivery"]},
-   {v:"LC-PROJ-02",l:"Operations",taskReq:true,tasks:["LC-TASK-03 · Production","LC-TASK-04 · Quality Review"]},
-   {v:"LC-PROJ-03",l:"Shared Services",taskReq:false,tasks:["LC-TASK-05 · Administration"]}
+   {v:"01904 0000 P 152822",l:"01904 0000 P 152822",taskReq:false,tasks:[]},
+   {v:"01174 2610 HFS3 841406",l:"01174 2610 HFS3 841406",taskReq:false,tasks:[]},
+   {v:"01224 2607 AAFCC 841917",l:"01224 2607 AAFCC 841917",taskReq:false,tasks:[]},
+   {v:"01224 2609 HASDC 841404",l:"01224 2609 HASDC 841404",taskReq:false,tasks:[]},
+   {v:"01254 2610 AAP1 841760",l:"01254 2610 AAP1 841760",taskReq:false,tasks:[]},
+   {v:"01424 2609 AVAHO1 843683",l:"01424 2609 AVAHO1 843683",taskReq:false,tasks:[]},
+   {v:"01514 2609 TAPON 838775",l:"01514 2609 TAPON 838775",taskReq:false,tasks:[]},
+   {v:"01514 2610 AAFP 842710",l:"01514 2610 AAFP 842710",taskReq:false,tasks:[]},
+   {v:"01514 2610 ACG 840692",l:"01514 2610 ACG 840692",taskReq:false,tasks:[]},
+   {v:"01524 2612 ASHP 840699",l:"01524 2612 ASHP 840699",taskReq:false,tasks:[]},
+   {v:"01534 2607 IAMFES 843627",l:"01534 2607 IAMFES 843627",taskReq:false,tasks:[]},
+   {v:"01714 2512 ~ 839364",l:"01714 2512 ~ 839364",taskReq:false,tasks:[]},
+   {v:"01714 2607 ~ 843843",l:"01714 2607 ~ 843843",taskReq:false,tasks:[]},
+   {v:"01714 2608 ~ 842117",l:"01714 2608 ~ 842117",taskReq:false,tasks:[]},
+   {v:"01714 2609 ~ 843390",l:"01714 2609 ~ 843390",taskReq:false,tasks:[]},
+   {v:"01714 2609 TIAPC 840852",l:"01714 2609 TIAPC 840852",taskReq:false,tasks:[]},
+   {v:"01794 2610 JADPRO 838772",l:"01794 2610 JADPRO 838772",taskReq:false,tasks:[]},
+   {v:"01834 2610 IDSA2 839954",l:"01834 2610 IDSA2 839954",taskReq:false,tasks:[]},
+   {v:"01834 2611 SNOAM 838987",l:"01834 2611 SNOAM 838987",taskReq:false,tasks:[]},
+   {v:"02814 2610 ~ 842960",l:"02814 2610 ~ 842960",taskReq:false,tasks:[]}
   ],
-  tc:["Hourly - Standard","Hourly - Overtime eligible","Salaried - Exempt"],
-  func:["Production Coordinator","Senior Creative Director","Warehouse Production Specialist","Project Manager"]
+  tc:["1822-EE DETAILING","EE 710 DETL GBMS"],
+  func:["SubJob 001","SubJob 006"]
  },
+ // Home labor = the overhead project most hours sit on in the extract. ponytail: UK/NL personas reuse the US values (no non-US extract).
  byPersona:{
-  ava:{location:"US/SPR/NYC/Client Production Coordinator",project:"LC-PROJ-01",task:"LC-TASK-01 · Planning",tc:"Hourly - Standard",func:"Production Coordinator"},
-  maya:{location:"US/SPR/GESKY/Spiro Project Manager",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Spiro Project Manager"},
-  emma:{location:"UK/SPR/LON/Account Director",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Project Manager"},
-  sanne:{location:"NL/SPR/AMS/Account Manager",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Project Manager"},
-  oliver:{location:"UK/SPR/LON/Project Manager",project:"LC-PROJ-03",task:"LC-TASK-05 · Administration",tc:"Salaried - Exempt",func:"Project Manager"}
+  ava:{location:"US/SPR/NYC/Client Production Coordinator",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
+  maya:{location:"US/SPR/GESKY/Spiro Project Manager",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
+  emma:{location:"UK/SPR/LON/Account Director",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
+  sanne:{location:"NL/SPR/AMS/Account Manager",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
+  oliver:{location:"UK/SPR/LON/Project Manager",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""}
  }
 };
 export const laborTaskName = (value: string | null | undefined) => String(value||"").replace(/^LC-TASK-\d+\s*·\s*/,"");
@@ -97,18 +125,36 @@ const localNames = Object.values(import.meta.glob<Record<string, string>>("./org
 ORG.forEach(p => { if (localNames[p.pn]) p.name = localNames[p.pn] })
 /** Persona label from UKG: name · job · employee type (access profile without the company prefix), e.g. "Spiro Senior Detailer · Non-Union Hourly". */
 const ukgLabel = (o: { name: string; job: string; profile: string }) => `${o.name} · ${o.job} · ${o.profile.replace(/^(GES|Spiro|NA) (Employee )?/, "")}`
-/** Joseph Trent's four Odoo projects, each with the Account Services line April picked for the salaried PM demo (M33). */
-export const SALARY_PROJECTS = { cpc: "952851060", pri: "971850150", etl: "994850870", imts: "971851014" } as const
+/** Joseph Trent's own Odoo projects, with the Account Services line April picked for the salaried PM demo (M33): Bristol-Myers Squibb
+ * Novartis Sponsorship 2027 and IEEE AVMA Convention 2026, plus Pfizer ASCO below. Projects under 100 h were dropped (Jorge 2026-11-26).
+ * Real Odoo projects with Account Services lines for the DEC-066 tiers: Dendreon AACE 2026 red (100%+), Amazon Web Services NSN 2026 orange (91–99) (Jorge 2026-11-26). */
+export const SALARY_PROJECTS = { nov: "922851153", avma: "922851157", aace: "911850503", nsn: "983850969" } as const
+/** ponytail: sample [budget, used] hours (UAT lines are Units), both over 100 h with a multi-person team; replace with the Odoo estimate. */
+export const JOSEPH_MORE: Record<string, [number, number]> = { [SALARY_PROJECTS.nov]: [180, 117], [SALARY_PROJECTS.avma]: [240, 204], [SALARY_PROJECTS.aace]: [160, 174], [SALARY_PROJECTS.nsn]: [120, 114] }
 export const AVA_PN = "004015744"
 // ponytail: demo assignment. UAT has no link from UKG labor project numbers (6 digits) to Odoo projects (9 digits) (C-01), so each
 // UKG project on Ava's real timecards is mapped to a UAT Odoo project with order lines. Times and hours stay real.
 // Swap for the Odoo assignment feed once it exists.
 export const DEMO_ODOO_MAP: Record<string, string> = {}
+/** Hourly demo project (M41, DEC-122): Pfizer ASCO, where detailers charge time (Mark, M41). [colleague hours per persona hour, share of budget used] → yellow. */
+export const PFIZER = "971850578"
+/** More Pfizer Odoo projects for Daniel (Jorge 2026-11-26): International Parking & Mobility 2026, EATS 2031, Arizona Auto Show 2032. */
+const PFIZER_MORE = ["971850592", "922851162", "917850982"]
+/** [colleague hours per persona hour, share of budget used]. Every Pfizer project is over 100 h with a multi-person team (Jorge 2026-11-26): ASCO yellow, IPMC orange, EATS and Arizona green. */
+const DEMO_PICKS: Record<string, [number, number]> = { [PFIZER]: [8, 0.84], "971850592": [20, 0.95], "922851162": [12, 0.62], "917850982": [24, 0.48] }
+/** Detailer tasks (M41: detailers are hourly and charge to Pfizer).
+ * ponytail: demo-only. UAT Odoo has these lines on ASCO but not on the other Pfizer projects; replace with Odoo task assignments (C-01). */
+const DETAILER_TASKS = ["Pull and Prep - with inspection", "Warehouse Services"]
+/** Per-person task assignment, keyed "persona|project"; tasksFor() uses it before its sample subset. */
+export const DEMO_TASKS: Record<string, string[]> = {}
 {
-  const pool = ODOO_CATALOG.filter(o => o.lines.length && !ODOO_PROJECTS.some(m => m.code === o.code)).map(o => o.code)
+  // Daniel works on Pfizer only (Jorge 2026-11-26): his main UKG detailing job maps to ASCO, his smaller Pfizer show jobs spread over the other Pfizer projects.
+  const ukg = [...new Set(ORG_ENTRIES.filter(e => e.project && e.pn === AVA_PN).map(e => e.project))].sort()
+  ukg.filter(u => u !== "152822").forEach((u, i) => { DEMO_ODOO_MAP[u] = PFIZER_MORE[i % PFIZER_MORE.length] })
+  ukg.forEach(u => { DEMO_ODOO_MAP[u] ??= PFIZER })
   ORG_ENTRIES.forEach(e => {
     if (!e.project || e.pn !== AVA_PN) return
-    e.project = DEMO_ODOO_MAP[e.project] ??= pool[Object.keys(DEMO_ODOO_MAP).length % pool.length]
+    e.project = DEMO_ODOO_MAP[e.project]
     e.sub = "" // UKG SubJobs have no Odoo equivalent; the seed picks one of the person's Odoo tasks.
   })
 }
@@ -121,27 +167,20 @@ if (avaOrg) Object.assign(PERSONAS.ava, {
 })
 
 /* ---------- Real salaried employee (Spiro UAT): Maya is UKG person 000133622 (Joseph Trent, Spiro Project Manager), projects from Odoo ---------- */
-import { ODOO_CATALOG, ODOO_PROJECTS, type OdooCatalogProject } from "./org.generated"
+import { ODOO_CATALOG, type OdooCatalogProject } from "./org.generated"
 export const MAYA_PN = "000133622"
 /** Full Odoo catalog (all "Put to Work" projects synced to UAT), searchable with its Odoo details. */
 export const ODOO_DETAILS: Record<string, OdooCatalogProject> = Object.fromEntries(ODOO_CATALOG.map(o => [o.code, o]))
 ODOO_CATALOG.forEach(o => {
+  // Odoo note and section lines have no product: they are comments, not work, so they never become tasks (Jorge 2026-11-26).
+  o.lines = o.lines.filter(l => l[2])
   PROJECTS[o.code] ??= { name: o.event, client: `Odoo · ${o.type || "project"}${o.division ? ` · ${o.division}` : ""}`, show: o.start ? `${o.start} – ${o.end}` : "—",
     umbrella: "", tasks: [...new Set(o.lines.map(l => l[3]).filter(Boolean))], taskReq: true, approver: "oliver", est: 0, used: 0, active: true, stage: o.stage }
-})
-// ponytail: sample budget and used hours (UAT Odoo lines are in Units, not hours); replace with the Odoo estimate and UKG actuals once integrated.
-// Two in progress, one completed mid-week (below), and IMTS newly assigned: not on his timecard yet, he adds it from the project search. Stage Forecast so hours are allowed (DEC-046).
-const SALARY_SAMPLE: Record<string, [number, number]> = { [SALARY_PROJECTS.cpc]: [120, 64], [SALARY_PROJECTS.pri]: [80, 18], [SALARY_PROJECTS.etl]: [60, 57], [SALARY_PROJECTS.imts]: [40, 0] }
-Object.entries(SALARY_SAMPLE).forEach(([c, [est, used]]) => {
-  const p = PROJECTS[c]
-  if (!p) return
-  const mine = ["Account Services", "Design and Development"].filter(x => p.tasks.includes(x))
-  Object.assign(p, { tasks: mine, est, used, stage: "Forecast" })
 })
 const mayaOrg = ORG.find(p => p.pn === MAYA_PN)
 if (mayaOrg) Object.assign(PERSONAS.maya, {
   pn: MAYA_PN, name: mayaOrg.name, short: mayaOrg.name.split(" ")[0], initials: mayaOrg.name.split(" ").map(w => w[0]).join(""),
-  label: ukgLabel(mayaOrg), role: mayaOrg.job, country: "US", projects: Object.values(SALARY_PROJECTS),
+  label: ukgLabel(mayaOrg), role: mayaOrg.job, country: "US", projects: [PFIZER, ...Object.values(SALARY_PROJECTS)],
 })
 const oliverOrg = ORG.find(p => p.pn === PERSONAS.oliver.pn)
 if (oliverOrg) Object.assign(PERSONAS.oliver, {
@@ -151,7 +190,20 @@ if (oliverOrg) Object.assign(PERSONAS.oliver, {
 APPROVERS.oliver = PERSONAS.oliver.name
 
 // Demo-assigned Odoo projects are "Put to Work" in UAT; set to Forecast so hours are allowed (DEC-046).
-;avaCodes.forEach(c => { if (PROJECTS[c]) PROJECTS[c].stage = "Forecast" })
+;avaCodes.forEach(c => {
+  const p = PROJECTS[c]
+  if (!p) return
+  p.stage = "Forecast"
+  p.tasks = [...new Set([...p.tasks, ...DETAILER_TASKS])]
+  DEMO_TASKS[`ava|${c}`] = DETAILER_TASKS
+})
+// Joseph Trent (PM) on Pfizer ASCO too, with the Account Services line like his other projects (M33).
+DEMO_TASKS[`maya|${PFIZER}`] = ["Account Services"]
+Object.entries(JOSEPH_MORE).forEach(([c, [est, used]]) => {
+  if (!PROJECTS[c]) return
+  Object.assign(PROJECTS[c], { est, used, stage: "Forecast" }) // Forecast so hours are allowed (DEC-046)
+  DEMO_TASKS[`maya|${c}`] = ["Account Services"]
+})
 // ponytail: sample budget. UAT Odoo order lines are in Units, not hours, so there is no hour estimate to read. The persona's
 // actual hours are real UKG; colleagues' hours and the budget are sample ([colleague hours per persona hour, share of budget used]).
 // Replace with the Odoo hour estimate once Spiro has one.
@@ -159,7 +211,7 @@ const BUDGET_SAMPLE: [number, number][] = [[1.6, 0.62], [2.2, 0.84], [1.2, 0.95]
 ;avaCodes.map(c => [c, AVA_PN]).forEach(([c, pn], i) => {
   const p = PROJECTS[c]
   if (!p || p.ukgHours != null) return
-  const [more, share] = BUDGET_SAMPLE[i % BUDGET_SAMPLE.length]
+  const [more, share] = DEMO_PICKS[c] ?? BUDGET_SAMPLE[i % BUDGET_SAMPLE.length]
   p.ukgHours = Math.round(ORG_ENTRIES.filter(e => e.project === c && e.pn === pn).reduce((a, e) => a + e.hours, 0) * 2) / 2
   p.used = Math.round(p.ukgHours * (1 + more))
   p.est = Math.max(1, Math.round(p.used / share))
@@ -174,13 +226,13 @@ const now = new Date(), monday = new Date(now.getFullYear(), now.getMonth(), now
   const spans = ORG_ENTRIES.filter(e => e.pn === AVA_PN && e.project)
   const replayed = [...new Set(spans.map(e => mon(e.day)[0]))].sort().slice(-2)[0]
   const days = (c: string) => new Set(spans.filter(e => e.project === c && mon(e.day)[0] === replayed).map(e => mon(e.day)[1]))
-  const pick = avaCodes.find(c => days(c).has(0) && days(c).has(1)) || avaCodes.find(c => days(c).has(1)) || avaCodes[0]
-  if (pick && PROJECTS[pick]) Object.assign(PROJECTS[pick], {
+  const shared = (c: string) => c === PFIZER // Joseph Trent works on ASCO too, so it stays open.
+  const pick = avaCodes.filter(c => !shared(c)).find(c => days(c).has(0) && days(c).has(1)) || avaCodes.filter(c => !shared(c)).find(c => days(c).has(1)) || avaCodes.find(c => !shared(c))
+  // With a single project, closing it would lock Daniel out for the week.
+  if (avaCodes.length > 1 && pick && PROJECTS[pick]) Object.assign(PROJECTS[pick], {
     stage: "Put to Work", closedFrom: ymdOf(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1)),
   })
 }
-// Event Tech Live wrapped up mid-week: Odoo moved it to Job Completed on Wednesday, so Monday and Tuesday stay open (DEC-048/088).
-Object.assign(PROJECTS[SALARY_PROJECTS.etl], { stage: "Job Completed", closedFrom: ymdOf(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 2)) })
 const weekStart = ymdOf(monday)
 
 /** Admin setting (A-100): Odoo CRM stages that accept hours. DEC-046: Forecast only. */

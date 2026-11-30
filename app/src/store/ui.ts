@@ -9,6 +9,9 @@ interface UIStore {
   journeyFocus: string | null
   /** data-hl key to highlight after navigating from a journey. */
   highlight: string | null
+  /** Project the dashboard opens on, set by a link from Home. */
+  projectFocus: string | null
+  focusProject: (code: string | null) => void
   setSettingsOpen: (open: boolean) => void
   setProfileOpen: (open: boolean) => void
   setNotificationsOpen: (open: boolean) => void
@@ -22,6 +25,8 @@ export const useUI = create<UIStore>(set => ({
   notificationsOpen: false,
   journeyFocus: null,
   highlight: null,
+  projectFocus: null,
+  focusProject: projectFocus => set({ projectFocus }),
   setSettingsOpen: settingsOpen => set({ settingsOpen }),
   setProfileOpen: profileOpen => set({ profileOpen }),
   setNotificationsOpen: notificationsOpen => set({ notificationsOpen }),

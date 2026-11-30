@@ -58,3 +58,42 @@ export const fmtClock = (t: string, lang: string) => {
 
 /** The seven days of the week that starts on `start` (a period key). */
 export const periodDaysFrom = (start: string) => [...Array(7)].map((_, i) => ymd(addDays(parseYmd(start), i)))
+
+/* ---------- Timeframe picker (UKG-style: Today … Range of dates) ---------- */
+
+/** ponytail: US bi-weekly pay periods anchored on Mon 2026-11-23; swap for the employee's UKG pay-rule calendar (EMEA is monthly). */
+const PAY_ANCHOR = "2026-11-23"
+export const payPeriodStart = (off = 0) => {
+  const a = parseYmd(PAY_ANCHOR), t = parseYmd(todayStr())
+  const n = Math.floor(Math.round((t.getTime() - a.getTime()) / 864e5) / 14)
+  return addDays(a, (n + off) * 14)
+}
+export const TIMEFRAMES = ["today", "yesterday", "curWeek", "prevWeek", "nextWeek", "curPay", "prevPay", "nextPay", "range"] as const
+export type Timeframe = (typeof TIMEFRAMES)[number]
+/** Week offset of a week timeframe, so week-based features (approval, requests) follow the picker. */
+export const WEEK_OFF: Partial<Record<Timeframe, number>> = { prevWeek: -1, curWeek: 0, nextWeek: 1 }
+
+/** Days from `from` to `to`, inclusive, capped at 62. */
+export const spanDays = (from: string, to: string) => {
+  const out: string[] = []
+  for (let d = parseYmd(from); ymd(d) <= to && out.length < 62; d = addDays(d, 1)) out.push(ymd(d))
+  return out
+}
+export function timeframeDays(tf: Timeframe, range: { from: string; to: string }) {
+  const pay = (off: number) => { const s = payPeriodStart(off); return spanDays(ymd(s), ymd(addDays(s, 13))) }
+  switch (tf) {
+    case "today": return [todayStr()]
+    case "yesterday": return [ymd(addDays(new Date(), -1))]
+    case "curPay": return pay(0)
+    case "prevPay": return pay(-1)
+    case "nextPay": return pay(1)
+    case "range": return spanDays(range.from, range.to)
+    default: return periodDays(WEEK_OFF[tf] ?? 0)
+  }
+}
+export const fmtSpan = (days: string[], lang: string) => {
+  if (!days.length) return ""
+  const l = locale(lang), f = (s: string, o: Intl.DateTimeFormatOptions) => parseYmd(s).toLocaleDateString(l, o)
+  return days.length === 1 ? f(days[0], { weekday: "short", month: "short", day: "numeric", year: "numeric" })
+    : `${f(days[0], { month: "short", day: "numeric" })} – ${f(days.at(-1)!, { month: "short", day: "numeric", year: "numeric" })}`
+}

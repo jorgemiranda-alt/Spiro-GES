@@ -1,7 +1,8 @@
-import { useId, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { Check, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -80,12 +81,45 @@ function SchemePicker() {
   )
 }
 
+/** Puts every demo record back to the seed, after a confirm (it cannot be undone). Keeps persona, language and colours. */
+export function ResetDemo({ dark, onDone }: { dark?: boolean; onDone?: () => void }) {
+  const reset = useDemo(st => st.reset)
+  const { t, at } = useT()
+  const [open, setOpen] = useState(false)
+  const run = () => {
+    reset()
+    useTimeOffScenarios.setState({ failSubmit: false, balanceUnavailable: false, failRefresh: false })
+    useTimeOffUI.getState().reset(useDemo.getState().s.persona)
+    setOpen(false)
+    onDone?.()
+    toast.success(at("dsResetDone"))
+  }
+  return (
+    <>
+      {dark
+        ? <button type="button" onClick={() => setOpen(true)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-nav-muted transition-colors hover:bg-nav-2 hover:text-nav-foreground"><RotateCcw className="size-[18px]" aria-hidden /> {at("dsReset")}</button>
+        : <Button variant="outline" size="lg" className="w-full sm:w-auto" onClick={() => setOpen(true)}><RotateCcw /> {at("dsReset")}</Button>}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent role="alertdialog" className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{at("dsResetTitle")}</DialogTitle>
+            <DialogDescription>{at("dsResetDesc")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="lg" onClick={() => setOpen(false)} autoFocus>{t("cancel")}</Button>
+            <Button variant="destructive" size="lg" onClick={run}><RotateCcw /> {at("dsReset")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
 export function SettingsPanel() {
   const open = useUI(st => st.settingsOpen)
   const setOpen = useUI(st => st.setSettingsOpen)
   const settings = useDemo(st => st.s.settings)
   const setSetting = useDemo(st => st.setSetting)
-  const reset = useDemo(st => st.reset)
   const { at } = useT()
 
   return (
@@ -94,17 +128,7 @@ export function SettingsPanel() {
       onOpenChange={setOpen}
       title={at("demoSettings")}
       description={at("dsNote")}
-      footer={
-        <Button variant="destructive" size="lg" className="w-full sm:w-auto" onClick={() => {
-          reset()
-          useTimeOffScenarios.setState({ failSubmit: false, balanceUnavailable: false, failRefresh: false })
-          useTimeOffUI.getState().reset(useDemo.getState().s.persona)
-          setOpen(false)
-          toast.success(at("dsResetDone"))
-        }}>
-          <RotateCcw /> {at("dsReset")}
-        </Button>
-      }
+      footer={<ResetDemo onDone={() => setOpen(false)} />}
     >
       <section className="space-y-2 pb-5">
         <h3 className="text-sm font-semibold">{at("dsColor")}</h3>

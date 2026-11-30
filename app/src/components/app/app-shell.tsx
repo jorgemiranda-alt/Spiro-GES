@@ -15,6 +15,7 @@ import { VIEW_ICONS } from "./common"
 import { isManager } from "@/features/time-off/time-off-model"
 import { NotificationBell, NotificationsPanel, useNotificationAnnouncer } from "./notifications"
 import { ResponsivePanel } from "./responsive-panel"
+import { ResetDemo } from "./settings-panel"
 
 const PERSONA_IDS = Object.keys(PERSONAS) as PersonaId[]
 
@@ -214,6 +215,7 @@ function Sidebar() {
       <div className="mt-auto space-y-4">
         <PersonaCard />
         <DemoControls dark persona={false} />
+        <ResetDemo dark />
         {SHOW_DEMO_MENUS && <div className="space-y-0.5">
           <button type="button" onClick={() => openSettings(true)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-nav-muted transition-colors hover:bg-nav-2 hover:text-nav-foreground">
             <Settings2 className="size-[18px]" aria-hidden /> {at("demoSettings")}
@@ -306,6 +308,7 @@ function ProfileSheet() {
           })}
         </div>
         <DemoControls />
+        <ResetDemo onDone={() => setOpen(false)} />
         {SHOW_DEMO_MENUS && <div className="overflow-hidden rounded-2xl border bg-card">
           <button type="button" onClick={() => { setOpen(false); openSettings(true) }} className="flex min-h-13 w-full items-center gap-3 border-b px-4 py-3 text-left text-[15px] font-medium active:bg-muted">
             <Settings2 className="size-[18px] text-muted-foreground" aria-hidden /> {at("demoSettings")}

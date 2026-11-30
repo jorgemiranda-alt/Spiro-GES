@@ -4,12 +4,12 @@ import { toast } from "sonner"
 import { LABOR, PERSONAS, PROJECTS, type PersonaId, type ViewId } from "@/data/reference-data"
 import { fmtClock, fmtRange, locale, nowTs, periodDays, periodKey, todayStr, tsTime } from "@/lib/dates"
 import {
-  assigned, gridValidate, gridWeekOf, tasksFor, laborDefaults, laborKey, liveState, num, buildPeriod, HIDE_AHEAD_DAYS,
+  assigned, gridValidate, gridWeekOf, tasksFor, laborDefaults, laborKey, laborText, liveState, num, buildPeriod, HIDE_AHEAD_DAYS,
 } from "@/lib/engine"
 import { appText, translate } from "@/lib/i18n"
 import { autoDue } from "@/lib/hours-rule"
 import { load, persist, seed, STORE_KEY } from "./seed"
-import type { DemoState, GridWeek, Labor, ModernEntry, Punch, PunchType, Settings, TimecardLayout } from "./types"
+import type { DemoState, GridWeek, Labor, ModernEntry, Punch, PunchType, Settings, TimecardChange, TimecardLayout } from "./types"
 
 type Recipe = (s: Draft<DemoState>) => void
 
@@ -28,6 +28,8 @@ interface Store {
   setLayout: (layout: TimecardLayout) => void
   reset: () => void
   addPunch: (emp: string, type: PunchType, opts?: AddPunchOpts) => Punch
+  /** Manager edits a report's timecard directly, as in the UKG timecard: change a punch time (time), delete it (null), or add a missing one (no id). */
+  managerSaveTimecard: (emp: string, changes: TimecardChange[]) => void
   recordEmployeePunch: (type: PunchType, opts?: { proj?: string | null; task?: string | null; labor?: Labor | null }) => void
   pickTransfer: (id: string) => void
   applyPunchTransfer: (lc: Labor) => string | null
@@ -154,6 +156,36 @@ export const useDemo = create<Store>((set, get) => {
       set({ s: fresh, busy: [] })
     },
     addPunch,
+
+    managerSaveTimecard: (emp, changes) => {
+      if (!changes.length) return
+      const s0 = get().s, who = PERSONAS[(s0.actingAs || s0.persona) as PersonaId].name
+      const LBL = { IN: "Punch in", OUT: "Punch out", BRK_S: "Break start", BRK_E: "Break end", XFER: "Transfer" }
+      const verb = (c: TimecardChange) => !c.id ? (c.kind === "pay" && c.replaces ? (c.hours ? "edited" : "deleted") : "added") : (c.kind === "punch" ? c.time : c.hours !== null) ? "edited" : "deleted"
+      const what = (c: TimecardChange) => `${c.kind === "punch" ? LBL[c.type] : c.paycode} ${verb(c)}`
+      const sync = ukg(emp, changes.length === 1 ? what(changes[0]) : `Timecard saved (${changes.length} changes)`, "POST /v1/timekeeping/timecard", changes.map(what).join("; "))
+      mutate(s => {
+        const list = (s.punches[emp] ||= []), pcs = ((s.pcEdits ||= {})[emp] ||= [])
+        for (const c of changes) {
+          let was = ""
+          if (c.kind === "punch") {
+            const p = c.id ? list.find(x => x.id === c.id) : undefined
+            was = p ? tsTime(p.t) : ""
+            if (!c.id) { s.seq += 1; list.push({ id: `p${s.seq}`, t: `${c.date} ${c.time}`, type: c.type, proj: c.proj ?? null, task: c.task ?? null, labor: c.labor ?? null, src: "Manager edit", sync, edited: true }) }
+            else if (!c.time) s.punches[emp] = s.punches[emp].filter(x => x.id !== c.id)
+            else if (p) { p.t = `${c.date} ${c.time}`; p.edited = true; p.sync = sync; if (c.labor !== undefined) { p.labor = c.labor; p.proj = c.proj ?? p.proj; p.task = c.task ?? p.task } }
+          } else {
+            const e = c.id ? pcs.find(x => x.id === c.id) : undefined
+            was = e ? `${e.paycode} ${e.hours}` : ""
+            if (!c.id) { s.seq += 1; pcs.push({ id: `pc${s.seq}`, date: c.date, paycode: c.paycode, hours: c.hours ?? 0, replaces: c.replaces }) }
+            else if (c.hours === null) s.pcEdits![emp] = pcs.filter(x => x.id !== c.id)
+            else if (e) { e.paycode = c.paycode; e.hours = c.hours }
+          }
+          const now = c.kind === "punch" ? [c.time, c.labor && laborText(c.labor)].filter(Boolean).join(" · ") : c.hours !== null ? `${c.paycode} ${c.hours}` : ""
+          s.audit.unshift({ ts: nowTs(), who, emp, what: what(c), detail: `${c.date}${was ? ` · was ${was}` : ""}${now ? ` · now ${now}` : ""} · Source: Manager edit`, reason: "" })
+        }
+      })
+    },
 
     /* Employee Punch: confirmation follows simulated UKG acceptance, guarded against double taps. */
     recordEmployeePunch: (type, opts = {}) => {
@@ -330,6 +362,7 @@ export const useDemo = create<Store>((set, get) => {
           if (!hrs) { r.unsent = false; return }
           n++
           r.unsent = false
+          r.live = true
           r.status = isSal ? "Recorded" : "Submitted"
           r.note = ""
           r.auto = false

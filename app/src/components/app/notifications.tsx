@@ -19,6 +19,7 @@ import { PUNCH_LABEL_KEY } from "@/features/missed-punch/missed-punch-model"
 import type { PunchType } from "@/store/types"
 import type { ViewId } from "@/data/reference-data"
 import { ResponsivePanel, useIsMobile } from "./responsive-panel"
+import { HOURS_APPROVAL } from "@/features/project-hours/hours-approval"
 
 /** Notification text in the current language, built from the item's key and values. */
 function useMessage() {
@@ -34,6 +35,7 @@ function useMessage() {
     if (n.kind === "project") {
       if (v.date) v.date = fmtDay(String(v.date), lang)
       if (v.week) v.week = fmtDay(String(v.week), lang)
+      if (v.start) v.dates = fmtDateRange({ start: String(v.start), end: String(v.end || v.start) }, lang)
     }
     if (n.kind === "timeoff") {
       v.type = typeLabel(lang, String(v.type))
@@ -46,7 +48,7 @@ function useMessage() {
 
 /** Where a notification leads: managers review missed punches; employees see them on their timecard. */
 const targetOf = (n: InboxItem): ViewId =>
-  n.kind === "timeoff" ? "timeoff" : n.kind === "punch" ? (["ntPunchSubmitted", "ntPunchWeeklyMgr", "ntPunchDigest", "ntPunchReminder"].includes(n.key) ? "approvals" : "timecard") : n.key === "ntHoursRequested" ? "approvals" : n.key.startsWith("ntReq") ? "timecard" : "projects"
+  n.kind === "timeoff" ? "timeoff" : n.kind === "punch" ? (["ntPunchSubmitted", "ntPunchWeeklyMgr", "ntPunchDigest", "ntPunchReminder"].includes(n.key) ? "approvals" : "timecard") : ["ntHoursRequested", "ntTcRequested"].includes(n.key) ? "approvals" : n.key.startsWith("ntReq") || n.key.startsWith("ntTc") ? "timecard" : "projects"
 
 const toDate = (ts: string) => new Date(ts.replace(" ", "T"))
 
@@ -115,6 +117,7 @@ export function NotificationsPanel() {
 /** Shows a toast, which screen readers announce, when a new unread notification arrives for the current person. */
 export function useNotificationAnnouncer() {
   const persona = useDemo(st => st.s.persona)
+  const acting = useDemo(st => st.s.actingAs)
   const inbox = useDemo(st => st.s.inbox)
   const go = useDemo(st => st.go)
   const mutate = useDemo(st => st.mutate)
@@ -126,7 +129,8 @@ export function useNotificationAnnouncer() {
     const mine = (inbox || []).filter(n => n.emp === persona)
     const prev = seen.current
     seen.current = { persona, ids: new Set(mine.map(n => n.id)) }
-    if (!prev || prev.persona !== persona) return
+    // A manager working on a report's timecard should not see that person's notifications pop up.
+    if (!prev || prev.persona !== persona || (acting && acting !== persona)) return
     const fresh = mine.find(n => !n.read && !prev.ids.has(n.id))
     if (!fresh) return
     toast(message(fresh), {
@@ -134,7 +138,7 @@ export function useNotificationAnnouncer() {
       icon: <Bell className="size-4" />,
       action: { label: at("ntOpen"), onClick: () => { mutate(x => { const n = x.inbox?.find(y => y.id === fresh.id); if (n) n.read = true }); go(targetOf(fresh)) } },
     })
-  }, [persona, inbox, at, message, go, mutate])
+  }, [persona, acting, inbox, at, message, go, mutate])
 }
 
 function NotificationCenter({ onNavigate, className }: { onNavigate: () => void; className?: string }) {
@@ -227,11 +231,11 @@ function NotificationCenter({ onNavigate, className }: { onNavigate: () => void;
             <span /><span className="text-center">{at("ntInApp")}</span><span className="text-center">{at("ntEmail")}</span>
           </div>
           {NOTIFY_KINDS.map(kind => {
-            const rows = CATALOG.filter(c => c.kind === kind && (isManager || c.who === "employee"))
+            const rows = CATALOG.filter(c => (c.id.startsWith("tc_") ? "punch" : c.kind) === kind && (isManager || c.who === "employee") && (HOURS_APPROVAL || (c.id !== "ph_approve" && c.id !== "ph_decision")))
             if (!rows.length) return null
             return (
               <div key={kind} className="border-b last:border-b-0">
-                <h3 className="bg-muted/30 px-4 pt-2.5 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{at(kind === "timeoff" ? "ntKindTimeoff" : kind === "punch" ? "ntKindPunch" : "ntKindProject")}</h3>
+                <h3 className="bg-muted/30 px-4 pt-2.5 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{at(kind === "timeoff" ? "ntKindTimeoff" : kind === "punch" ? "ntKindTimecard" : "ntKindProject")}</h3>
                 {rows.map(c => {
                   const pref = prefsFor(s, emp, c.id)
                   // Required alerts keep at least one channel on (DEC-042); the weekly missed-punch summary keeps in-app on (DEC-052).

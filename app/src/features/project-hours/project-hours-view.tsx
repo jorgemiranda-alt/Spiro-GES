@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from "react"
-import { Coffee, Eye, EyeOff, MoreHorizontal, Plus, Save, Send, Trash2 } from "lucide-react"
+import { CalendarDays, Coffee, Plus, Save, Send, Trash2 } from "lucide-react"
+import { typeLabel } from "@/features/time-off/time-off-model"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Highlightable, JourneyTags, PageHeader } from "@/components/app/common"
+import { Highlightable, JourneyTags } from "@/components/app/common"
 import { LayoutToggle } from "@/components/app/layout-toggle"
 import { MetaTag, Notice, StatusPill, rowTone } from "@/components/app/status"
 import { WeekNav } from "@/components/app/week-nav"
 import { LABOR, OTHER_TIME, PERSONAS, PROJECTS } from "@/data/reference-data"
 import { fmtClock, fmtDay, fmtDayShort, fmtH, fmtWeekday, hm, parseYmd, periodDays, todayStr } from "@/lib/dates"
-import { assigned, openOn, tasksFor, gridValidate, gridWeekOf, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
+import { holidayOn, openOn, paycodeEdits, tasksFor, gridValidate, gridWeekOf, isHidden, rowTotal, type GridValidation } from "@/lib/engine"
 import { appText, useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { EmployeeSwitcher, useActingFor } from "@/components/app/employee-switcher"
@@ -218,9 +219,27 @@ function ShowSwitch({ proj, total, inline }: { proj: string; total: number; inli
   )
 }
 
+/** The week's paycode edits from UKG (holidays, approved leave), one read-only line per paycode (DEC-118). */
+function useWeekEdits(days: string[]) {
+  const s = useDemo(st => st.s)
+  return useMemo(() => {
+    const lines = new Map<string, { code: string; holiday: boolean; paycode?: string; h: number[] }>()
+    days.forEach((d, i) => paycodeEdits(s, s.persona, d).forEach(e => {
+      const l = lines.get(e.code) ?? { code: e.code, holiday: !!e.holiday, paycode: e.paycode, h: Array(7).fill(0) }
+      l.h[i] += e.hours
+      lines.set(e.code, l)
+    }))
+    const rows = [...lines.values()]
+    return { rows, byDay: days.map((_, i) => rows.reduce((a, l) => a + l.h[i], 0)) }
+  }, [s, days])
+}
+const editName = (lang: string, l: { code: string; holiday: boolean; paycode?: string }) => l.paycode || (l.holiday ? "Holiday" : typeLabel(lang, l.code))
+
 function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { rows: GridRow[]; days: string[]; editable: (r: GridRow) => boolean; v: GridValidation; onHours: RowProps["onHours"]; locked: boolean; onOther: () => void }) {
   const { lang, t, at } = useT()
   const cols = days.map((d, i) => ({ d, i }))
+  const emp = useDemo(st => st.s.persona)
+  const edits = useWeekEdits(days)
   return (
     <div className="overflow-hidden rounded-2xl border bg-card shadow-soft">
       <div className="overflow-x-auto">
@@ -231,6 +250,7 @@ function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { ro
               {cols.map(({ d }) => (
                 <th key={d} scope="col" className={cn("px-1.5 py-3 text-center", d === todayStr() && "text-primary")}>
                   {fmtWeekday(d, lang)} <span className="tabular-nums">{parseYmd(d).getDate()}</span>
+                  {holidayOn(emp, d) && <span className="block text-[10px] leading-tight font-normal text-primary">{holidayOn(emp, d)}</span>}
                 </th>
               ))}
               <th scope="col" className="px-4 py-3 text-right">{at("total")}</th>
@@ -275,14 +295,30 @@ function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { ro
               </tr>,
             ])}
             {!rows.length && <tr><td colSpan={cols.length + 2} className="px-4 py-6 text-center text-muted-foreground">No rows. Choose Add project to start.</td></tr>}
+            {edits.rows.length > 0 && <>
+              <tr className="border-t">
+                <th scope="rowgroup" colSpan={cols.length + 2} className="sticky left-0 bg-card px-4 pt-3 pb-1 text-left font-semibold">
+                  Holidays and leave <span className="font-normal text-muted-foreground">From the UKG timecard, read only</span>
+                </th>
+              </tr>
+              {edits.rows.map(l => (
+                <tr key={l.code} className="text-muted-foreground">
+                  <th scope="row" className="sticky left-0 z-10 bg-card py-2 pr-4 pl-7 text-left font-normal">
+                    <StatusPill tone="info" icon={CalendarDays}>{editName(lang, l)}</StatusPill>
+                  </th>
+                  {cols.map(({ i }) => <td key={i} className="px-1 py-2 text-center tabular-nums">{l.h[i] ? fmtH(l.h[i], lang) : ""}</td>)}
+                  <td className="px-4 py-2 text-right tabular-nums">{fmtH(l.h.reduce((a, b) => a + b, 0), lang)}</td>
+                </tr>
+              ))}
+            </>}
           </tbody>
           <tfoot className="border-t bg-muted/40 text-sm font-medium">
             <tr>
               <th scope="row" className="sticky left-0 z-10 bg-muted px-4 py-3 text-left">{at("dayTotal")}</th>
               {cols.map(({ i }) => (
-                <td key={i} className={cn("px-1 py-3 text-center tabular-nums", v.dayBad.has(i) && "text-destructive")}>{fmtH(v.dayTot[i], lang)}</td>
+                <td key={i} className={cn("px-1 py-3 text-center tabular-nums", v.dayBad.has(i) && "text-destructive")}>{fmtH(v.dayTot[i] + edits.byDay[i], lang)}</td>
               ))}
-              <td className="px-4 py-3 text-right font-semibold tabular-nums">{fmtH(v.dayTot.reduce((a, b) => a + b, 0), lang)}</td>
+              <td className="px-4 py-3 text-right font-semibold tabular-nums">{fmtH([...v.dayTot, ...edits.byDay].reduce((a, b) => a + b, 0), lang)}</td>
             </tr>
           </tfoot>
         </table>
@@ -293,6 +329,7 @@ function ClassicGrid({ rows, days, editable, v, onHours, locked, onOther }: { ro
 
 function ModernCards({ rows, days, editable, v, onHours, locked, onOther }: { rows: GridRow[]; days: string[]; editable: (r: GridRow) => boolean; v: GridValidation; onHours: RowProps["onHours"]; locked: boolean; onOther: () => void }) {
   const { lang, at } = useT()
+  const edits = useWeekEdits(days)
   return (
     <ul className="space-y-3">
       {byProject(rows).map(({ proj, lines, total }) => {
@@ -352,6 +389,28 @@ function ModernCards({ rows, days, editable, v, onHours, locked, onOther }: { ro
           </li>
         )
       })}
+      {edits.rows.length > 0 && (
+        <li className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+          <h3 className="text-[15px] font-semibold">Holidays and leave</h3>
+          <p className="text-sm text-muted-foreground">From the UKG timecard, read only</p>
+          {edits.rows.map(l => (
+            <div key={l.code} className="mt-3 border-t pt-3">
+              <div className="flex items-center justify-between gap-3">
+                <StatusPill tone="info" icon={CalendarDays}>{editName(lang, l)}</StatusPill>
+                <output className="text-sm font-medium tabular-nums">{fmtH(l.h.reduce((a, b) => a + b, 0), lang)} h</output>
+              </div>
+              <div className="mt-2 grid grid-cols-7 gap-1 text-center text-sm tabular-nums sm:gap-2">
+                {days.map((d, i) => (
+                  <div key={d} className="min-w-0">
+                    <div className="text-[11px] font-medium text-muted-foreground">{fmtWeekday(d, lang)}</div>
+                    <div className={cn("rounded-md py-1.5", l.h[i] ? "bg-primary-soft text-primary" : "text-muted-foreground")}>{l.h[i] ? fmtH(l.h[i], lang) : "–"}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </li>
+      )}
     </ul>
   )
 }
@@ -359,7 +418,6 @@ function ModernCards({ rows, days, editable, v, onHours, locked, onOther }: { ro
 export default function ProjectHoursView() {
   const s = useDemo(st => st.s)
   const setHours = useDemo(st => st.setGridHours)
-  const setHidden = useDemo(st => st.setProjectHidden)
   const saveGrid = useDemo(st => st.saveGrid)
   const { lang, t, at } = useT()
   const emp = s.persona, off = s.period, P = PERSONAS[emp]
@@ -372,7 +430,6 @@ export default function ProjectHoursView() {
   const addGridTask = useDemo(st => st.addGridTask)
   const [strict, setStrict] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
-  const [showHidden, setShowHidden] = useState(false)
 
   useEffect(() => { setStrict(false) }, [emp, off])
 
@@ -380,7 +437,6 @@ export default function ProjectHoursView() {
   const rows = g.rows.filter(r => !r.archived)
   // Hidden projects leave the list even with hours; their hours still count in the day and week totals.
   const visible = rows.filter(r => PROJECTS[r.proj].nonBill || !isHidden(s, emp, r.proj))
-  const hiddenCodes = assigned(s, emp).filter(c => isHidden(s, emp, c) && !visible.some(r => r.proj === c))
   const weekTotal = v.dayTot.reduce((a, b) => a + b, 0)
   const nonBillTotal = rows.filter(r => PROJECTS[r.proj].nonBill).reduce((a, r) => a + rowTotal(r.h), 0)
   // Unsent changes live on the lines, so leaving the screen never loses them or marks them as sent.
@@ -401,7 +457,15 @@ export default function ProjectHoursView() {
   }
   const isSal = P.type === "salary"
   const forName = useActingFor()
-  const weekNav = <WeekNav min={-1} max={1} meta={g.savedAt ? `${at("saved")} ${g.savedAt}` : `Loaded ${fmtClock(hm(new Date()), lang)}`} />
+  const projectCount = new Set(visible.filter(r => !PROJECTS[r.proj].nonBill).map(r => r.proj)).size
+  const loadedAt = g.savedAt ? `${at("saved")} ${g.savedAt}` : `Loaded ${fmtClock(hm(new Date()), lang)}`
+  // Phone: the week stepper spans the row so both arrows stay in thumb reach.
+  const controls = (
+    <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
+      <WeekNav min={-1} max={1} className="max-sm:w-full max-sm:[&>div:first-child]:flex-1 max-sm:[&>div:first-child]:justify-between" />
+      <LayoutToggle className="max-sm:hidden" />
+    </div>
+  )
 
   return (
     <div className="space-y-6">
@@ -410,20 +474,29 @@ export default function ProjectHoursView() {
         // The employee bar above already names whose hours these are, so the week and layout toggle share one row.
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <h1 className="sr-only">{forName}'s project hours</h1>
-          {weekNav}
-          <LayoutToggle />
+          {controls}
         </div>
       ) : (
-        <>
-          <PageHeader
-            title={t("grid")}
-            tags="GR-01,GR-02"
-            description={isSal ? "Enter the hours you spent on each project this week. Salaried time is recorded without approval." : "Enter your hours per project and day. Saved rows go to the project approver."}
-            actions={<LayoutToggle />}
-            hideDescriptionOnMobile
-          />
-          {weekNav}
-        </>
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <div className="min-w-0 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight md:text-[1.75rem]">
+                {t("grid")} <JourneyTags ids="GR-01,GR-02" />
+              </h1>
+              <LayoutToggle className="sm:hidden" />
+            </div>
+            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 font-semibold text-success tabular-nums">
+                <span className="size-1.5 rounded-full bg-success" aria-hidden />
+                {fmtH(weekTotal, lang)} h logged
+              </span>
+              <span className="max-sm:hidden">
+                {projectCount} {projectCount === 1 ? "project" : "projects"} · {isSal ? "Salaried hours are recorded without approval." : "Saved rows go to the project approver."}
+              </span>
+            </p>
+          </div>
+          {controls}
+        </header>
       )}
 
       {g.rows.some(r => r.status === "Rejected") && (
@@ -431,33 +504,17 @@ export default function ProjectHoursView() {
       )}
       {locked && <Notice tone="neutral">{off < 0 ? "This week is closed. Lines are read-only." : "Next week opens on Monday. You can review your projects now."}</Notice>}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">{at("assignedProjects")} <JourneyTags ids="GR-03,GR-04" /></h2>
-        {/* Phone: projects are added from the project search below; Other time plus a "more" menu when there is something in it. */}
-        <div className="flex w-full gap-2 sm:hidden">
-          <Button variant="outline" className="h-10 flex-1" onClick={() => setAddOpen(true)} disabled={locked}><Coffee /> Other time</Button>
-          {modern && hiddenCodes.length > 0 && <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" className="size-10" aria-label={at("moreActions")}><MoreHorizontal /></Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuItem onSelect={() => setShowHidden(x => !x)}>
-                {showHidden ? <EyeOff /> : <Eye />} {showHidden ? at("hideHidden") : at("showHidden", { n: hiddenCodes.length })}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>}
-        </div>
-        <div className="flex flex-wrap gap-2 max-sm:hidden">
-          {modern && hiddenCodes.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => setShowHidden(x => !x)} aria-expanded={showHidden}>
-              {showHidden ? <EyeOff /> : <Eye />} {showHidden ? at("hideHidden") : at("showHidden", { n: hiddenCodes.length })}
-            </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={() => setAddOpen(true)} disabled={locked}><Coffee /> Other time</Button>
-        </div>
+      {/* One toolbar: find or add a project, log non-billable time, and see when the week was loaded. */}
+      <div className="flex items-center gap-1.5 rounded-2xl border bg-card p-1.5 shadow-soft">
+        <h2 className="sr-only">{at("assignedProjects")}</h2>
+        <ProjectSearch bare emp={emp} isShown={c => visible.some(r => r.proj === c)} onAdd={locked ? undefined : c => !!addGridTask(c)} className="min-w-0 flex-1" />
+        <span className="h-6 w-px shrink-0 bg-border max-sm:hidden" aria-hidden />
+        <Button variant="ghost" onClick={() => setAddOpen(true)} disabled={locked} className="text-primary max-sm:size-11 max-sm:px-0" aria-label="Add other time">
+          <Coffee /> <span className="max-sm:sr-only">Add other time</span>
+        </Button>
+        <span className="h-6 w-px shrink-0 bg-border max-md:hidden" aria-hidden />
+        <span className="shrink-0 px-3 text-sm whitespace-nowrap text-muted-foreground tabular-nums max-md:hidden">{loadedAt}</span>
       </div>
-
-      <ProjectSearch emp={emp} isShown={c => visible.some(r => r.proj === c)} onAdd={locked ? undefined : c => !!addGridTask(c)} className="max-w-md" />
 
       <Highlightable hl="grid">
         {modern ? (
@@ -477,19 +534,6 @@ export default function ProjectHoursView() {
         )}
       </Highlightable>
 
-      {modern && showHidden && hiddenCodes.length > 0 && (
-        <ul className="divide-y rounded-2xl border bg-card/60">
-          {hiddenCodes.map(c => (
-            <li key={c} className="flex items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1 text-sm">
-                <div className="font-medium text-muted-foreground">{c} · {PROJECTS[c].name}</div>
-                <div className="text-xs text-muted-foreground">{PROJECTS[c].startIn ? `Starts in ${PROJECTS[c].startIn} days` : at("hidden")}</div>
-              </div>
-              <label className="flex items-center gap-2 text-sm font-medium"><span>{at("hide")}</span><Switch checked aria-label={at("unhideProject", { code: c })} onCheckedChange={() => setHidden(c, false)} /></label>
-            </li>
-          ))}
-        </ul>
-      )}
 
       {v.errs.length > 0 && (
         <Notice tone="danger">
@@ -499,10 +543,10 @@ export default function ProjectHoursView() {
 
       <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 lg:bottom-4">
         <Highlightable hl="grid-submit" className="flex items-center gap-x-3 gap-y-3 sm:flex-wrap sm:gap-x-6 rounded-2xl border bg-card/95 p-3 pl-4 shadow-raised backdrop-blur-md">
-          <div>
+          <div className="min-w-0">
             <div className="text-xs text-muted-foreground">{at("weekTotal")}</div>
             <div className="text-base font-semibold tabular-nums">{fmtH(weekTotal, lang)} h</div>
-            {nonBillTotal > 0 && <div className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">incl. {fmtH(nonBillTotal, lang)} h non-billable</div>}
+            {nonBillTotal > 0 && <div className="text-xs text-muted-foreground tabular-nums sm:whitespace-nowrap">incl. {fmtH(nonBillTotal, lang)} h non-billable</div>}
           </div>
           <p className="hidden flex-1 text-xs text-muted-foreground md:block">
             {unsent
@@ -510,7 +554,7 @@ export default function ProjectHoursView() {
               : isSal ? "Submitted hours are recorded in UKG." : "Submitted hours go to the project approver."}
           </p>
           {/* Save draft keeps the work without sending it; Submit is the only step that reaches UKG. */}
-          <div className="ml-auto flex gap-2">
+          <div className="ml-auto flex shrink-0 gap-2">
             {/* Phone: icon only, so the bar stays one line above the tab bar. */}
             <Button size="lg" variant="outline" className="max-sm:px-3" onClick={draft} disabled={locked || !unsent} aria-label={at("saveDraft")} title={at("saveDraft")}>
               <Save /> <span className="max-sm:hidden">{at("saveDraft")}</span>

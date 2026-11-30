@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { useLeave } from "./time-off-model"
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Info, List, Plus, RefreshCw, SlidersHorizontal, X } from "lucide-react"
-import { JourneyTags, PageHeader } from "@/components/app/common"
+import { JourneyTags } from "@/components/app/common"
 import { ResponsivePanel, useIsMobile } from "@/components/app/responsive-panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,32 +31,41 @@ function Header() {
   const { tt } = useT()
   const scope = useTimeOffUI(st => st.ui.scope)
   const persona = useDemo(st => st.s.persona)
+  const pending = useDemo(st => st.s.timeOff.requests.filter(r => visibleIn(r, scope, persona) && r.status === "Submitted").length)
   const team = scope === "team"
   const canRequest = eligibleTypes(persona).length > 0
   return (
-    <PageHeader
-      title={<span id="to-screen-title" tabIndex={-1} className="outline-none">{tt("title")}</span>}
-      tags={team ? "TO-05" : "TO-04"}
-      description={tt(team ? "teamIntro" : "subtitle")}
-      hideDescriptionOnMobile
-      actions={
-        <>
-          <RefreshButton className="max-sm:hidden" />
-          {!team && canRequest && (
-            <Button onClick={startRequest} className="max-sm:hidden"><Plus /> {tt("new")}</Button>
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <div className="min-w-0 space-y-2">
+        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight md:text-[1.75rem]">
+          <span id="to-screen-title" tabIndex={-1} className="outline-none">{tt("title")}</span>
+          <JourneyTags ids={team ? "TO-05" : "TO-04"} />
+        </h1>
+        <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
+          {pending > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 font-semibold text-warning tabular-nums">
+              <span className="size-1.5 rounded-full bg-warning" aria-hidden />
+              {tt("Submitted")} · {pending}
+            </span>
           )}
-        </>
-      }
-    />
+          <span className="max-sm:hidden">{tt(team ? "teamIntro" : "subtitle")}</span>
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 max-sm:hidden">
+        {isManager(persona) && <ScopeSwitch />}
+        <ViewSwitch />
+        {!team && canRequest && <Button onClick={startRequest}><Plus /> {tt("new")}</Button>}
+      </div>
+    </header>
   )
 }
 
-function RefreshButton({ className, iconOnly }: { className?: string; iconOnly?: boolean }) {
+function RefreshButton({ className, iconOnly, variant = "outline" }: { className?: string; iconOnly?: boolean; variant?: "outline" | "ghost" }) {
   const { tt } = useT()
   const refreshing = useTimeOffUI(st => st.ui.refreshing)
   return (
     <Button
-      variant="outline"
+      variant={variant}
       className={className}
       aria-label={tt(refreshing ? "refreshing" : "refresh")}
       aria-disabled={refreshing || undefined}
@@ -183,10 +192,10 @@ function FilterSelect({ id, label, ariaLabel, value, options, onChange, sheet }:
   id: string; label: string; ariaLabel?: string; value: string; options: [string, string][]; onChange: (v: string) => void; sheet?: boolean
 }) {
   return (
-    <div className="min-w-0 space-y-1">
-      <label htmlFor={id} className={cn("block font-medium", sheet ? "text-sm" : "text-xs text-muted-foreground")}>{label}</label>
+    <div className={cn("min-w-0", sheet && "space-y-1")}>
+      <label htmlFor={id} className={sheet ? "block text-sm font-medium" : "sr-only"}>{label}</label>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} aria-label={ariaLabel} className={sheet ? "!h-12 w-full text-base" : "w-48"}><SelectValue /></SelectTrigger>
+        <SelectTrigger id={id} aria-label={ariaLabel} className={sheet ? "!h-12 w-full text-base" : "!h-10 w-44 border-transparent bg-muted/50 hover:bg-muted"}><SelectValue /></SelectTrigger>
         <SelectContent>
           {options.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
         </SelectContent>
@@ -237,6 +246,7 @@ function Filters() {
           {active > 0 && <span className="ml-auto min-w-5 rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums">{active}</span>}
         </Button>
         <RefreshButton className="size-10 shrink-0 rounded-xl p-0" iconOnly />
+        <ViewSwitch />
         <ResponsivePanel
           open={sheetOpen}
           onOpenChange={setSheetOpen}
@@ -257,11 +267,12 @@ function Filters() {
           </div>
         </ResponsivePanel>
       </div>
-    <div className="flex flex-wrap items-end gap-3 max-sm:hidden">
+    {/* One toolbar, as on Project hours: filters on the left, refresh on the right. */}
+    <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border bg-card p-1.5 shadow-soft max-sm:hidden">
       {selects(false)}
       <Popover>
         <PopoverTrigger asChild>
-          <Button variant="outline" className={cn("justify-start", datesSet && "border-primary text-primary")}>
+          <Button variant="ghost" className={cn("h-10 justify-start bg-muted/50 hover:bg-muted", datesSet && "text-primary")}>
             <CalendarDays aria-hidden /> {tt("dates")}{datesSet ? " · 1" : ""}
           </Button>
         </PopoverTrigger>
@@ -272,6 +283,9 @@ function Filters() {
           )}
         </PopoverContent>
       </Popover>
+      {active > 0 && <Button variant="ghost" className="h-10 text-muted-foreground" onClick={clearFilters}><X aria-hidden /> {tt("clearFilters")}</Button>}
+      <span className="ml-auto h-6 w-px bg-border" aria-hidden />
+      <RefreshButton variant="ghost" className="h-10" />
     </div>
     </>
   )
@@ -571,10 +585,7 @@ export function RequestList() {
   return (
     <div className={cn("space-y-4 sm:space-y-5", canRequest && "max-sm:pb-16")}>
       <Header />
-      <div className="flex items-center gap-2 sm:gap-3">
-        {isManager(s.persona) && <ScopeSwitch />}
-        <ViewSwitch />
-      </div>
+      {isManager(s.persona) && <div className="flex sm:hidden"><ScopeSwitch /></div>}
       <Notices />
       <Filters />
       <div className={cn("grid gap-5", calendar ? "2xl:grid-cols-[minmax(0,1.8fr)_minmax(340px,1fr)] 2xl:items-start" : "lg:grid-cols-[minmax(0,1.35fr)_minmax(340px,1fr)] lg:items-start")}>

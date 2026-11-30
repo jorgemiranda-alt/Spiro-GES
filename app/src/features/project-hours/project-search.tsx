@@ -50,7 +50,7 @@ function locateSoon(code: string, tries = 6): Promise<boolean> {
  * existing row or restores it through the same visibility switch as the rest of the screen.
  */
 /** onAdd: given when the viewed week is editable; picking a project with no row adds one there. */
-export function ProjectSearch({ emp, isShown, onAdd, className }: { emp: string; isShown: (code: string) => boolean; onAdd?: (code: string) => boolean; className?: string }) {
+export function ProjectSearch({ emp, isShown, onAdd, className, bare }: { emp: string; isShown: (code: string) => boolean; onAdd?: (code: string) => boolean; className?: string; /** Sits inside a toolbar: label for screen readers only, borderless field, messages float below. */ bare?: boolean }) {
   const s = useDemo(st => st.s)
   const setHidden = useDemo(st => st.setProjectHidden)
   const { at } = useT()
@@ -133,7 +133,7 @@ export function ProjectSearch({ emp, isShown, onAdd, className }: { emp: string;
       className={cn("relative", className)}
       onBlur={e => { if (!box.current?.contains(e.relatedTarget as Node | null)) setOpen(false) }}
     >
-      <label htmlFor={`${id}-input`} className="mb-1.5 block text-sm font-medium">{at("projSearch")}</label>
+      <label htmlFor={`${id}-input`} className={bare ? "sr-only" : "mb-1.5 block text-sm font-medium"}>{at("projSearch")}</label>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <input
@@ -156,7 +156,7 @@ export function ProjectSearch({ emp, isShown, onAdd, className }: { emp: string;
           onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
           onKeyDown={onKey}
-          className="h-11 w-full rounded-lg border border-input bg-transparent pr-10 pl-9 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-10 sm:text-sm"
+          className={cn("h-11 w-full rounded-lg border pr-10 pl-9 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50", bare ? "border-transparent bg-muted/50 hover:bg-muted sm:text-[15px]" : "border-input bg-transparent sm:h-10 sm:text-sm")}
         />
         {!q && <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />}
         {q && (
@@ -172,9 +172,9 @@ export function ProjectSearch({ emp, isShown, onAdd, className }: { emp: string;
       </div>
 
       {/* Announced politely as the list changes; also shown on screen when nothing matches. */}
-      <p id={`${id}-status`} role="status" className={cn("mt-1.5 text-sm text-muted-foreground", (!listOpen || results.length > 0) && "sr-only")}>{status}</p>
+      <p id={`${id}-status`} role="status" className={cn("mt-1.5 text-sm text-muted-foreground", bare && "absolute top-full left-0 z-20 mt-2 rounded-lg border bg-popover px-3 py-2 shadow-raised", (!listOpen || results.length > 0) && "sr-only")}>{status}</p>
       {error && (
-        <p role="alert" className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-destructive">
+        <p role="alert" className={cn("mt-1.5 flex flex-wrap items-center gap-2 text-sm text-destructive", bare && "absolute top-full left-0 z-20 mt-2 rounded-lg border bg-popover px-3 py-2 shadow-raised")}>
           {error}
           <Button type="button" size="sm" variant="outline" onClick={() => { const c = results[current]?.code; if (c) void pick(c) }}>{at("projTryAgain")}</Button>
         </p>
@@ -185,7 +185,7 @@ export function ProjectSearch({ emp, isShown, onAdd, className }: { emp: string;
           id={`${id}-list`}
           role="listbox"
           aria-label={at("projSearch")}
-          className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto overscroll-contain rounded-xl border bg-popover p-1 shadow-raised"
+          className="absolute z-30 mt-2 max-h-72 w-full overflow-y-auto overscroll-contain rounded-xl border bg-popover p-1 shadow-raised"
         >
           {results.map(({ code }, i) => {
             const p = PROJECTS[code], st = stateOf(code), on = i === current

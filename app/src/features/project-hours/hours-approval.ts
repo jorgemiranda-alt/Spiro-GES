@@ -7,6 +7,9 @@ import { notifyPerson } from "@/lib/notifications"
 import { useDemo } from "@/store/store"
 import type { Approval, DemoState } from "@/store/types"
 
+/** Off (DEC-109): hourly hours will be approved on the timecard, per visible period, by the direct manager. Flip to true to bring the per-line flow back. */
+export const HOURS_APPROVAL = false
+
 /** Only hourly employees' project hours go through approval; salaried hours are recorded as is. */
 export const isHourly = (emp: string) => PERSONAS[emp as PersonaId]?.type !== "salary"
 

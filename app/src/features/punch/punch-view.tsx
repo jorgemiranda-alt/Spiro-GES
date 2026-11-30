@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
-import { Coffee, LogIn, LogOut, Play, Table2 } from "lucide-react"
+import { ArrowLeftRight, Coffee, LogIn, LogOut, Play, Table2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Highlightable, JourneyTags, PageHeader } from "@/components/app/common"
 import { Notice } from "@/components/app/status"
 import { fmtClock, fmtDay, fmtH, nowTs, todayStr, tsDate, tsTime } from "@/lib/dates"
-import { assigned, tasksFor, buildDay, isPunchOdooHidden, laborText, liveState, validateProject } from "@/lib/engine"
+import { assigned, tasksFor, buildDay, isPunchOdooHidden, laborText, liveState, MAX_OPEN_SHIFT_H, validateProject } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
@@ -26,7 +26,7 @@ export default function PunchView() {
   const record = useDemo(st => st.recordEmployeePunch)
   const setSetting = useDemo(st => st.setSetting)
   const go = useDemo(st => st.go)
-  const { lang, t, at } = useT()
+  const { lang, t } = useT()
   const emp = s.persona
   const L = liveState(s, emp)
   const busy = busyList.includes(emp)
@@ -34,6 +34,7 @@ export default function PunchView() {
   const [proj, setProj] = useState("")
   const [task, setTask] = useState("")
   const [manageOpen, setManageOpen] = useState(false)
+  const [xferOpen, setXferOpen] = useState(false)
   const selProj = codes.includes(proj) ? proj : ""
   const tasks = selProj ? tasksFor(emp, selProj) : []
   const today = buildDay(s, emp, todayStr())
@@ -52,6 +53,16 @@ export default function PunchView() {
     if (err) { toast.error(err); return }
     record("IN", { proj: selProj || null, task: selProj && tasks.includes(task) ? task : null })
   }
+  /** Transfer = switch project without punching out (one XFER punch). */
+  const transfer = () => {
+    if (!selProj) { toast.error("Pick the project you are switching to."); return }
+    if (selProj === L.proj && (task || null) === L.task) { toast.error("You are already on this project."); return }
+    const err = validateProject(s, emp, selProj)
+    if (err) { toast.error(err); return }
+    record("XFER", { proj: selProj, task: tasks.includes(task) ? task : null })
+    setXferOpen(false)
+  }
+  const showPicker = L.st === "out" || xferOpen
 
   return (
     <div className="space-y-6">
@@ -59,6 +70,13 @@ export default function PunchView() {
       <PageHeader title={t("punch")} tags="PU-01,PU-02,PU-06" className="max-sm:sr-only" />
       {s.settings.simDuplicatePunchError && (
         <Notice tone="danger"><b>UKG duplicate-punch error simulation is armed.</b> The next Punch In or Punch Out will show the error returned by UKG.</Notice>
+      )}
+      {L.staleSince && (
+        <Notice tone="warning">
+          <b>No Punch Out for your shift that started {fmtDay(tsDate(L.staleSince), lang)} {fmtClock(tsTime(L.staleSince), lang)}.</b>{" "}
+          After {MAX_OPEN_SHIFT_H} hours an open shift is closed for punching, so you can Punch In now.{" "}
+          <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => go("timecard")}>Request the missing Punch Out</button> on your timecard.
+        </Notice>
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         {/* Phone: no card around the clock; the page itself is the time clock. */}
@@ -97,7 +115,7 @@ export default function PunchView() {
             </div>
           </div>
 
-          {L.st === "out" && (
+          {showPicker && (
             <div className="grid gap-3 sm:grid-cols-2">
               <OdooProjectPicker codes={codes} value={selProj} onChange={c => { setProj(c); setTask("") }} onManage={() => setManageOpen(true)} />
               <label className="block space-y-1.5">
@@ -111,7 +129,10 @@ export default function PunchView() {
             </div>
           )}
 
-          {L.st === "in" && <p className="text-sm text-muted-foreground">{at("switchProjectHint")}</p>}
+          {L.st === "out" && (
+            <p className="text-xs text-muted-foreground">Started work earlier and forgot to punch? Punch In now, then <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => go("timecard")}>request the missed Punch In</button>.</p>
+          )}
+          {L.st !== "out" && !xferOpen && <p className="text-sm text-muted-foreground">To switch project, use Transfer. No need to punch out.</p>}
 
           {/* Phone: actions dock above the tab bar, within thumb reach, whatever the scroll position. */}
           <div className={cn(
@@ -123,26 +144,21 @@ export default function PunchView() {
               <Button size="lg" className="h-14 rounded-2xl text-lg" onClick={punchIn} disabled={busy} aria-busy={busy || undefined}>
                 <LogIn className="size-5" /> {busy ? "Sending to UKG…" : t("punchIn")}
               </Button>
+            ) : xferOpen ? (
+              <>
+                <Button size="lg" variant="secondary" className="h-14 rounded-2xl text-base" disabled={busy} onClick={() => setXferOpen(false)}>Cancel</Button>
+                <Button size="lg" className="h-14 rounded-2xl text-base" disabled={busy} onClick={transfer}>
+                  <ArrowLeftRight className="size-5" /> {busy ? "Sending…" : `Confirm ${t("transfer")}`}
+                </Button>
+              </>
             ) : (
               <>
-                <Highlightable hl="punch-break">
-                  <Button
-                    size="lg"
-                    variant={L.st === "brk" ? "default" : "secondary"}
-                    className="h-14 w-full rounded-2xl text-base"
-                    disabled={busy}
-                    onClick={() => record(L.st === "brk" ? "BRK_E" : "BRK_S")}
-                  >
-                    <Coffee className="size-5" /> {L.st === "brk" ? t("endBreak") : t("startBreak")}
+                <Highlightable hl="punch-transfer">
+                  <Button size="lg" variant="secondary" className="h-14 w-full rounded-2xl text-base" disabled={busy} onClick={() => { setProj(""); setTask(""); setXferOpen(true) }}>
+                    <ArrowLeftRight className="size-5" /> {t("transfer")}
                   </Button>
                 </Highlightable>
-                <Button
-                  size="lg"
-                  variant={L.st === "brk" ? "secondary" : "default"}
-                  className="h-14 rounded-2xl text-base"
-                  disabled={busy}
-                  onClick={() => record("OUT")}
-                >
+                <Button size="lg" className="h-14 rounded-2xl text-base" disabled={busy} onClick={() => record("OUT")}>
                   <LogOut className="size-5" /> {busy ? "Sending…" : t("punchOut")}
                 </Button>
               </>
