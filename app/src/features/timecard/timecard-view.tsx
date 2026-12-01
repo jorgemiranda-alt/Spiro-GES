@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 import { RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { MetaPill, PageHeader } from "@/components/app/common"
-import { fmtClock, fmtH, hm, periodDays, timeframeDays, WEEK_OFF, type Timeframe } from "@/lib/dates"
+import { fmtClock, fmtH, hm, periodDays, spanDays, timeframeDays, todayStr, WEEK_OFF, type Timeframe } from "@/lib/dates"
 import { buildDays } from "@/lib/engine"
 import { TimeframePicker } from "./timeframe-picker"
 import { useT } from "@/lib/i18n"
@@ -13,7 +13,7 @@ import { EmployeeSwitcher, useActingFor } from "@/components/app/employee-switch
 import { HoursRequestCard } from "./hours-request"
 import { HOURS_APPROVAL, isHourly } from "@/features/project-hours/hours-approval"
 import { ApprovalBar, RequestApprovalCard } from "./approval-bar"
-import { periodStatus } from "./tc-approval"
+import { offOf, periodStatus, takePreset } from "./tc-approval"
 import { MissedPunchForm, MyMissedPunches, PunchGapsCard } from "@/features/missed-punch/request-panel"
 
 export default function TimecardView() {
@@ -21,12 +21,18 @@ export default function TimecardView() {
   const { lang, t, at } = useT()
   const emp = s.persona
   const setPeriod = useDemo(st => st.setPeriod)
-  const [tf, setTf] = useState<Timeframe>(() => (s.period === -1 ? "prevWeek" : s.period === 1 ? "nextWeek" : "curWeek"))
-  const [range, setRange] = useState(() => { const w = periodDays(0); return { from: w[0], to: w[6] } })
+  // Opened from a request in the approvals queue: start on the requested dates.
+  const [preset] = useState(takePreset)
+  // Project hours can step further back than the week presets reach; that week then opens as a range.
+  const [tf, setTf] = useState<Timeframe>(() => preset || Math.abs(s.period) > 1 ? "range" : s.period === -1 ? "prevWeek" : s.period === 1 ? "nextWeek" : "curWeek")
+  const [range, setRange] = useState(() => { const w = periodDays(s.period); return preset ?? { from: w[0], to: w[6] } })
   const dates = useMemo(() => timeframeDays(tf, range), [tf, range])
   const days = useMemo(() => buildDays(s, emp, dates), [s, emp, dates])
-  // Week timeframes also move the week the approval and request cards work on.
-  const pickTf = (v: Timeframe) => { setTf(v); if (WEEK_OFF[v] !== undefined) setPeriod(WEEK_OFF[v]!) }
+  // One timeframe for the timecard and its approval card. It also moves the week the approval status works on.
+  const follow = (d: string[]) => setPeriod(offOf(d.filter(x => x <= todayStr()).at(-1) ?? todayStr()))
+  const pickTf = (v: Timeframe) => { setTf(v); if (WEEK_OFF[v] !== undefined) setPeriod(WEEK_OFF[v]!); else follow(timeframeDays(v, range)) }
+  const pickRange = (r: typeof range) => { setRange(r); follow(spanDays(r.from, r.to)) }
+  const frame = { tf, range, dates, onTf: pickTf, onRange: pickRange }
   const isWeek = WEEK_OFF[tf] !== undefined
   // DEC-110: approval marks days but does not lock them; only a closed pay period would (not modelled in the demo).
   const locked = false
@@ -36,7 +42,7 @@ export default function TimecardView() {
   const hourly = !isManager(emp) && isHourly(emp)
   const submit = <>
     {HOURS_APPROVAL && !forName && hourly && <HoursRequestCard />}
-    {!forName && hourly && <RequestApprovalCard emp={emp} />}
+    {!forName && hourly && <RequestApprovalCard emp={emp} frame={frame} />}
   </>
 
   const total = days.at(-1)?.cum || 0
@@ -53,7 +59,7 @@ export default function TimecardView() {
       </button>
     </span>
   )
-  const controls = <TimeframePicker tf={tf} onTf={pickTf} range={range} onRange={setRange} days={dates} />
+  const controls = <TimeframePicker tf={tf} onTf={pickTf} range={range} onRange={pickRange} days={dates} />
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -76,7 +82,7 @@ export default function TimecardView() {
           />
         </>
       )}
-      {forName && <ApprovalBar emp={emp} />}
+      {forName && <ApprovalBar emp={emp} frame={frame} />}
       {/* DEC-117: missed punches sit above the timecard so they are fixed before anything else. */}
       {!forName && <PunchGapsCard />}
       <MyMissedPunches />

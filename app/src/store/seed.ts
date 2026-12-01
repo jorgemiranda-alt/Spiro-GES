@@ -7,7 +7,7 @@ import { isLead } from "@/data/project-leave"
 import { periodDays, periodKey, todayStr, ymd } from "@/lib/dates"
 import type { Approval, DemoState, GridRow, InboxItem, MissedPunchRequest, Punch, PunchType } from "./types"
 
-export const STORE_KEY = "spiro-demo-react-v13"
+export const STORE_KEY = "spiro-demo-react-v14"
 
 const rid = (p: string) => p + Math.random().toString(36).slice(2, 9)
 
@@ -24,7 +24,7 @@ export function seed(): DemoState {
     v: 5, seedWeek: periodKey(0), persona: "maya", lang: "en", view: "punch", period: 0, seq: 1000,
     settings: { simDuplicatePunchError: false, tags: false, hideViewAs: false, layout: "classic" },
     punches: { ava: [] }, comments: { ava: {} }, tcAppr: {}, hidden: {},
-    grid: { maya: {}, emma: {}, sanne: {} }, approvals: [], txns: [], audit: [],
+    grid: { maya: {} }, approvals: [], txns: [], audit: [],
     pendingPunchTransfers: {}, odooAssignments: {}, punchOdooHidden: {},
     modern: {}, modernStatus: {}, timeOff: timeOffSeed(), inbox: seedInbox(), notifyPrefs: {},
   }
@@ -32,14 +32,6 @@ export function seed(): DemoState {
 
   // Ava: her real UKG spans (Spiro UAT, Jun–Aug 2026), moved onto the demo's previous and current week by weekday order.
   st.punches.ava = realPunches(prev, cur.filter(d => d < today))
-
-  // Seeded transfers carry the employee's labor-category defaults, never their Odoo project/task.
-  Object.entries(st.punches).forEach(([emp, punches]) => punches.forEach(p => {
-    if (p.type === "XFER") {
-      const d = LABOR.byPersona[emp]
-      p.labor = { project: d?.project || "", task: d?.task || "", tc: d?.tc || "", func: d?.func || "" }
-    }
-  }))
 
   // Project hours: Maya (salaried, US).
   const row = (proj: string, task: string, h: (number | string)[], status: GridRow["status"] = "Draft"): GridRow => ({
@@ -65,6 +57,19 @@ export function seed(): DemoState {
   st.approvals.push(ap("jan", "Jan Nowak", -1, "PL-8810", "Supplier calls", [0, 2, 0, 2, 0, 0, 0], "Approved"))
   st.audit.push({ ts: `${prev[4]} 18:05`, who: "System", emp: "ava", what: "Nightly calculated totals pulled from UKG", detail: "POST /v1/timekeeping/timecard_metrics/multi_read", reason: "" })
   seedMissedPunches(st)
+  // EMEA copies (DEC-141): the same punches, missed punches and project hours as Daniel and Joseph, same manager.
+  st.punches.avaEmea = st.punches.ava.map(p => ({ ...p, id: rid("p") }))
+  st.comments.avaEmea = {}
+  st.grid.mayaEmea = Object.fromEntries(Object.entries(st.grid.maya).map(([k, w]) => [k, { rows: w.rows.map(r => ({ ...r, id: rid("r"), h: [...r.h] })) }]))
+  st.inbox!.push(...st.inbox!.filter(n => n.emp === "ava" && n.kind !== "timeoff").map(n => ({ ...n, id: rid("n"), emp: "avaEmea" })))
+  // Seeded transfers carry the employee's labor-category defaults, never their Odoo project/task.
+  Object.entries(st.punches).forEach(([emp, punches]) => punches.forEach(p => {
+    if (p.type === "XFER") {
+      const d = LABOR.byPersona[emp]
+      p.labor = { project: d?.project || "", task: d?.task || "", tc: d?.tc || "", func: d?.func || "" }
+    }
+  }))
+
   st.inbox!.push(...gapAlerts(st))
   return st
 }

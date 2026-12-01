@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
-import { ArrowLeftRight, Coffee, LogIn, LogOut, Play, Table2 } from "lucide-react"
+import { ArrowLeftRight, Coffee, Fingerprint, LogOut, Play, Table2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Highlightable, JourneyTags, PageHeader } from "@/components/app/common"
 import { Notice } from "@/components/app/status"
 import { fmtClock, fmtDay, fmtH, nowTs, todayStr, tsDate, tsTime } from "@/lib/dates"
-import { assigned, tasksFor, buildDay, isPunchOdooHidden, laborText, liveState, MAX_OPEN_SHIFT_H, validateProject } from "@/lib/engine"
+import { assigned, tasksFor, buildDay, isPunchOdooHidden, laborText, liveState, LONG_SHIFT_H, MAX_OPEN_SHIFT_H, validateProject } from "@/lib/engine"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useDemo } from "@/store/store"
@@ -29,6 +29,7 @@ export default function PunchView() {
   const { lang, t } = useT()
   const emp = s.persona
   const L = liveState(s, emp)
+  const openH = L.startTs ? (Date.now() - new Date(L.startTs.replace(" ", "T")).getTime()) / 3.6e6 : 0
   const busy = busyList.includes(emp)
   const codes = assigned(s, emp).filter(c => !isPunchOdooHidden(s, emp, c))
   const [proj, setProj] = useState("")
@@ -69,13 +70,20 @@ export default function PunchView() {
       {/* Phone: the tab bar already names the screen; the title stays for screen readers. */}
       <PageHeader title={t("punch")} tags="PU-01,PU-02,PU-06" className="max-sm:sr-only" />
       {s.settings.simDuplicatePunchError && (
-        <Notice tone="danger"><b>UKG duplicate-punch error simulation is armed.</b> The next Punch In or Punch Out will show the error returned by UKG.</Notice>
+        <Notice tone="danger"><b>UKG duplicate-punch error simulation is armed.</b> The next punch will show the error returned by UKG.</Notice>
       )}
       {L.staleSince && (
         <Notice tone="warning">
           <b>No Punch Out for your shift that started {fmtDay(tsDate(L.staleSince), lang)} {fmtClock(tsTime(L.staleSince), lang)}.</b>{" "}
-          After {MAX_OPEN_SHIFT_H} hours an open shift is closed for punching, so you can Punch In now.{" "}
+          After {MAX_OPEN_SHIFT_H} hours an open shift is closed for punching, so your next punch starts a new shift.{" "}
           <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => go("timecard")}>Request the missing Punch Out</button> on your timecard.
+        </Notice>
+      )}
+      {L.st !== "out" && openH > LONG_SHIFT_H && (
+        <Notice tone="warning">
+          <b>You have been punched in for {Math.floor(openH)} hours, since {fmtDay(tsDate(L.startTs!), lang)} {fmtClock(tsTime(L.startTs!), lang)}.</b>{" "}
+          Pressing Punch now records a Punch Out at this time. Forgot to punch out?{" "}
+          <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => go("timecard")}>Request the missing Punch Out</button> on your timecard instead.
         </Notice>
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
@@ -125,13 +133,9 @@ export default function PunchView() {
                   <SelectContent>{tasks.map(x => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
                 </Select>
               </label>
-              <p className="text-xs text-muted-foreground sm:col-span-2">Only active Odoo projects available to you are listed. <JourneyTags ids="PU-05" /></p>
             </div>
           )}
 
-          {L.st === "out" && (
-            <p className="text-xs text-muted-foreground">Started work earlier and forgot to punch? Punch In now, then <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => go("timecard")}>request the missed Punch In</button>.</p>
-          )}
           {L.st !== "out" && !xferOpen && <p className="text-sm text-muted-foreground">To switch project, use Transfer. No need to punch out.</p>}
 
           {/* Phone: actions dock above the tab bar, within thumb reach, whatever the scroll position. */}
@@ -142,7 +146,7 @@ export default function PunchView() {
           )}>
             {L.st === "out" ? (
               <Button size="lg" className="h-14 rounded-2xl text-lg" onClick={punchIn} disabled={busy} aria-busy={busy || undefined}>
-                <LogIn className="size-5" /> {busy ? "Sending to UKG…" : t("punchIn")}
+                <Fingerprint className="size-5" /> {busy ? "Sending to UKG…" : "Punch"}
               </Button>
             ) : xferOpen ? (
               <>
@@ -159,7 +163,7 @@ export default function PunchView() {
                   </Button>
                 </Highlightable>
                 <Button size="lg" className="h-14 rounded-2xl text-base" disabled={busy} onClick={() => record("OUT")}>
-                  <LogOut className="size-5" /> {busy ? "Sending…" : t("punchOut")}
+                  <Fingerprint className="size-5" /> {busy ? "Sending…" : "Punch"}
                 </Button>
               </>
             )}
@@ -191,7 +195,7 @@ export default function PunchView() {
           ) : <p className="text-sm text-muted-foreground">No punches yet.</p>}
           <div className="mt-4 border-t pt-3 text-xs text-muted-foreground">
             Demo:{" "}
-            <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => { setSetting("simDuplicatePunchError", true); toast("Next Punch In or Punch Out will show a duplicate-punch error from UKG.") }}>
+            <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => { setSetting("simDuplicatePunchError", true); toast("Next punch will show a duplicate-punch error from UKG.") }}>
               simulate a duplicate-punch error
             </button>{" "}
             <JourneyTags ids="PU-08" />

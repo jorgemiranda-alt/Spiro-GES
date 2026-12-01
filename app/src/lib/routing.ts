@@ -1,6 +1,6 @@
 /* Hash routes keep the demo deployable as static files: #/<view>?persona=<id>. */
 import { useEffect } from "react"
-import { PERSONAS, type PersonaId, type ViewId } from "@/data/reference-data"
+import { PERSONAS, balancesOnly, type PersonaId, type ViewId } from "@/data/reference-data"
 import { useDemo } from "@/store/store"
 import type { TimecardLayout } from "@/store/types"
 
@@ -11,7 +11,7 @@ const DEFAULT_PERSONA: Partial<Record<ViewId, PersonaId>> = { punch: "ava", time
 export const personaViews = (p: PersonaId): ViewId[] =>
   // A manager working for an employee gets one hours screen: Project hours for salaried, the timecard for hourly.
   useDemo.getState().s.actingAs && useDemo.getState().s.actingAs !== p ? [PERSONAS[p].views.includes("grid") ? "grid" : "timecard"]
-    : [...new Set<ViewId>([...PERSONAS[p].views, "projects", "timeoff", "journeys"])]
+    : [...new Set<ViewId>([...PERSONAS[p].views, "projects", ...(balancesOnly(p) ? [] : ["timeoff" as ViewId]), "journeys"])]
 
 function parse(hash: string) {
   const fragment = hash.replace(/^#/, "").replace(/^\/+/, "")

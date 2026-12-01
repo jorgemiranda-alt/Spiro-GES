@@ -26,8 +26,9 @@ export const approvedOf = (s: DemoState, emp: string) => s.tcAppr[emp] || {}
 /** Days the demo can show (both pay periods), from oldest. */
 export const allDays = () => PERIODS.flatMap(periodDays)
 
-/** Elapsed days between two dates, inclusive: the days a range can actually approve. */
-export const rangeDays = (start: string, end: string) => allDays().filter(d => d >= start && d <= end && d <= todayStr())
+/** Days between two dates, inclusive. A request covers the whole period, so future days count too:
+    they can't be approved until they have passed, which keeps the request open until then. */
+export const rangeDays = (start: string, end: string) => allDays().filter(d => d >= start && d <= end)
 
 /** How many of a range's elapsed days carry an approval. */
 export function rangeStatus(s: DemoState, emp: string, start: string, end: string) {

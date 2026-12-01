@@ -9,7 +9,7 @@ export interface Project {
   /** Real UKG hours the persona logged to this project (UAT timecards). */
   ukgHours?: number;
 }
-export type PersonaId = "ava" | "maya" | "emma" | "sanne" | "oliver";
+export type PersonaId = "ava" | "maya" | "avaEmea" | "mayaEmea" | "oliver";
 export type ViewId = "home" | "punch" | "timecard" | "grid" | "journeys" | "timeoff" | "projects" | "approvals" | "team";
 export interface Persona {
   name: string; short: string; initials: string; label: string; role: string; country: string;
@@ -61,10 +61,8 @@ export const PERSONAS: Record<PersonaId, Persona> = {
  ava:{name:"Ava Mitchell",short:"Ava",initials:"AM",label:"Ava Mitchell · US · Hourly (punch)",role:"Client Production Coordinator",country:"US",type:"hourly",lang:"en",projects:["PRJ-4821","PRJ-4908","PRJ-4700"],sched:{start:"08:00",end:"17:00",brk:30,days:[1,2,3,4,5]},views:["home","punch","timecard"],land:"punch",ot:true},
  maya:{name:"Maya Chen",short:"Maya",initials:"MC",label:"Maya Chen · US · Salaried",role:"Senior Creative Director",country:"US",type:"salary",lang:"en",projects:["PRJ-5310","PRJ-5266","PRJ-5400","PRJ-5412"],sched:null,views:["home","grid"],land:"grid",ot:false},
  /* EMEA-only salaried sample (UK, not in the US UKG tenant): shows the EMEA leave balances in days (D4). */
- emma:{name:"Emma Clarke",short:"Emma",initials:"EC",label:"Emma Clarke · UK · Salaried (EMEA, days)",role:"Account Director",country:"UK",type:"salary",lang:"en",projects:["PRJ-5310","PRJ-5266","PRJ-5400"],sched:null,views:["home","grid"],land:"grid",ot:false},
- sanne:{name:"Sanne de Vries",short:"Sanne",initials:"SV",label:"Sanne de Vries · NL · Salaried (EMEA, hours)",role:"Account Manager",country:"NL",type:"salary",lang:"nl",projects:["PRJ-5266","PRJ-5412"],sched:null,views:["home","grid"],land:"grid",ot:false},
  oliver:{name:"Oliver Grant",short:"Oliver",initials:"OG",label:"Oliver Grant · Manager",role:"Manager",country:"UK",type:"approver",lang:"en",projects:[],pn:"000095036",sched:null,views:["home","team","approvals","timecard"],land:"home",ot:false}
-};
+} as Partial<Record<PersonaId, Persona>> as Record<PersonaId, Persona>; // avaEmea / mayaEmea are copied from ava / maya below
 export const REASONS = ["Forgot to punch","Wrong time recorded","Wrong project","Device or network issue","Approved by manager"];
 
 /* ---------- UKG Pro WFM labor-category defaults (simulated) ---------- */
@@ -111,8 +109,8 @@ export const LABOR: { opts: { proj: LaborProject[]; tc: string[]; func: string[]
  byPersona:{
   ava:{location:"US/SPR/NYC/Client Production Coordinator",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
   maya:{location:"US/SPR/GESKY/Spiro Project Manager",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
-  emma:{location:"UK/SPR/LON/Account Director",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
-  sanne:{location:"NL/SPR/AMS/Account Manager",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
+  avaEmea:{location:"NL/SPR/AMS/Client Production Coordinator",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
+  mayaEmea:{location:"UK/SPR/LON/Spiro Project Manager",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""},
   oliver:{location:"UK/SPR/LON/Project Manager",project:"01904 0000 P 152822",task:"",tc:"1822-EE DETAILING",func:""}
  }
 };
@@ -123,8 +121,8 @@ import { ORG, ORG_ENTRIES } from "./org.generated"
 /* Real names live only in a git-ignored local file (data/org.names.local.json); the public build keeps generated names. */
 const localNames = Object.values(import.meta.glob<Record<string, string>>("./org.names.local.json", { eager: true, import: "default" }))[0] || {}
 ORG.forEach(p => { if (localNames[p.pn]) p.name = localNames[p.pn] })
-/** Persona label from UKG: name · job · employee type (access profile without the company prefix), e.g. "Spiro Senior Detailer · Non-Union Hourly". */
-const ukgLabel = (o: { name: string; job: string; profile: string }) => `${o.name} · ${o.job} · ${o.profile.replace(/^(GES|Spiro|NA) (Employee )?/, "")}`
+/** Persona label from UKG: name · job · Hourly or Salaried (from the access profile), e.g. "Spiro Senior Detailer · Hourly" (Jorge 2026-11-30). */
+const ukgLabel = (o: { name: string; job: string; profile: string }) => `${o.name} · ${o.job} · ${/Hourly$/.test(o.profile) ? "Hourly" : "Salaried"}`
 /** Joseph Trent's own Odoo projects, with the Account Services line April picked for the salaried PM demo (M33): Bristol-Myers Squibb
  * Novartis Sponsorship 2027 and IEEE AVMA Convention 2026, plus Pfizer ASCO below. Projects under 100 h were dropped (Jorge 2026-11-26).
  * Real Odoo projects with Account Services lines for the DEC-066 tiers: Dendreon AACE 2026 red (100%+), Amazon Web Services NSN 2026 orange (91–99) (Jorge 2026-11-26). */
@@ -216,6 +214,16 @@ const BUDGET_SAMPLE: [number, number][] = [[1.6, 0.62], [2.2, 0.84], [1.2, 0.95]
   p.used = Math.round(p.ukgHours * (1 + more))
   p.est = Math.max(1, Math.round(p.used / share))
 })
+/** EMEA copies of Daniel (hourly) and Joseph (salaried) (Jorge 2026-11-30): same projects and screens, UK and NL leave balances.
+ * No UKG person number, so no US timecard history and no duplicate in the manager's team list. */
+// Daniel's copy is in the Netherlands (balances in hours), Joseph's in the UK (balances in days) (DEC-058); labels show no Hourly/Salaried (Jorge 2026-11-30).
+for (const [id, base, country, unit] of [["avaEmea", "ava", "NL", "hours"], ["mayaEmea", "maya", "UK", "days"]] as const) {
+  const b = PERSONAS[base]
+  PERSONAS[id] = { ...b, name: `${b.name} (EMEA)`, pn: undefined, country, label: `${b.name} · ${country} · EMEA, ${unit}`, projects: [...b.projects] }
+  Object.keys(DEMO_TASKS).filter(k => k.startsWith(`${base}|`)).forEach(k => { DEMO_TASKS[k.replace(base, id)] = DEMO_TASKS[k] })
+}
+/** EMEA employees see their leave balances only: no Time Off requests and no Who's away (Jorge 2026-11-30). */
+export const balancesOnly = (p: PersonaId) => PERSONAS[p].type !== "approver" && PERSONAS[p].country !== "US"
 const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 const now = new Date(), monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
 // ponytail: demo stage change. Ava's project with real hours on Monday and Tuesday of the week the seed replays into this

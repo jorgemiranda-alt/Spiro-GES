@@ -17,10 +17,12 @@ const ROWS = [
 ] as const satisfies readonly { label: string; cells: readonly (Timeframe | null)[] }[]
 
 /** UKG-style timeframe picker: arrows step through the same unit, the popover picks a preset or a range of dates. */
-export function TimeframePicker({ tf, onTf, range, onRange, days }: {
+export function TimeframePicker({ tf, onTf, range, onRange, days, min, max }: {
   tf: Timeframe; onTf: (tf: Timeframe) => void
   range: Range; onRange: (r: Range) => void
   days: string[]
+  /** Selectable dates (yyyy-mm-dd); presets wholly outside them are disabled. */
+  min?: string; max?: string
 }) {
   const { lang, at } = useT()
   const [open, setOpen] = useState(false)
@@ -39,7 +41,8 @@ export function TimeframePicker({ tf, onTf, range, onRange, days }: {
       onRange({ from: ymd(addDays(parseYmd(range.from), n)), to: ymd(addDays(parseYmd(range.to), n)) })
     } else if (row?.[i + dir]) onTf(row[i + dir]!)
   }
-  const can = (dir: -1 | 1) => tf === "range" || !!row?.[i + dir]
+  const out = (k: Timeframe) => { const d = timeframeDays(k, range); return (!!max && d[0] > max) || (!!min && d.at(-1)! < min) }
+  const can = (dir: -1 | 1) => tf === "range" ? !(dir > 0 && max && range.to >= max) && !(dir < 0 && min && range.from <= min) : !!row?.[i + dir] && !out(row[i + dir]!)
   const setRange = (r: Range) => { onRange(r); if (tf !== "range") onTf("range") }
 
   return (
@@ -75,10 +78,11 @@ export function TimeframePicker({ tf, onTf, range, onRange, days }: {
                     key={k}
                     type="button"
                     aria-pressed={tf === k}
+                    disabled={out(k)}
                     aria-label={`${at(k)}, ${fmtSpan(timeframeDays(k, range), lang)}`}
                     onClick={() => { onTf(k); setOpen(false) }}
                     className={cn(
-                      "flex min-h-11 flex-col items-center justify-center rounded-xl border px-1.5 py-1 text-center text-xs leading-snug tabular-nums transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "flex min-h-11 flex-col items-center justify-center rounded-xl border px-1.5 py-1 text-center text-xs leading-snug tabular-nums transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40",
                       tf === k ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-transparent bg-muted/60 hover:border-border hover:bg-muted",
                       j === 1 && tf !== k && "font-medium text-foreground",
                     )}
@@ -92,10 +96,10 @@ export function TimeframePicker({ tf, onTf, range, onRange, days }: {
           <div className={cn("space-y-2 rounded-xl border p-2.5 transition-colors", tf === "range" ? "border-primary bg-primary/5" : "border-dashed")}>
             <div className="text-xs font-medium text-muted-foreground">{at("range")}</div>
             <div className="flex items-center gap-2">
-              <Input type="date" aria-label={at("rangeFrom")} className="h-10 min-w-0 flex-1" value={range.from} max={range.to}
+              <Input type="date" aria-label={at("rangeFrom")} className="h-10 min-w-0 flex-1" value={range.from} min={min} max={range.to}
                 onChange={e => e.target.value && setRange({ ...range, from: e.target.value })} />
               <span className="text-muted-foreground" aria-hidden>–</span>
-              <Input type="date" aria-label={at("rangeTo")} className="h-10 min-w-0 flex-1" value={range.to} min={range.from}
+              <Input type="date" aria-label={at("rangeTo")} className="h-10 min-w-0 flex-1" value={range.to} min={range.from} max={max}
                 onChange={e => e.target.value && setRange({ ...range, to: e.target.value })} />
             </div>
           </div>

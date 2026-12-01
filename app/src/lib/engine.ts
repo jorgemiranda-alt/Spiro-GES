@@ -68,10 +68,15 @@ export interface LiveState {
   last?: Punch
   /** Start of an open shift that passed MAX_OPEN_SHIFT_H with no Punch Out. */
   staleSince?: string
+  /** Start of the open shift (date + time). */
+  startTs?: string
 }
 
-/** No schedules, so an open shift is closed by age, not by midnight. */
-export const MAX_OPEN_SHIFT_H = 16 // ponytail: one global cap; make it per pay rule if night crews need longer
+/** No schedules, so an open shift is closed by age, not by midnight. Matches the UKG hourly punch rule
+    "Missed out 24hr" (max shift 24.5 h): a later punch pairs as the Out, past it UKG flags MISSED_OUT_PUNCH (A-121 test 11-30). */
+export const MAX_OPEN_SHIFT_H = 24.5 // ponytail: one global cap; read the employee's punch rule if they differ (salaried 17 h)
+/** Past this an open shift is probably a forgotten Punch Out: UKG would pair the next punch as one long shift. */
+export const LONG_SHIFT_H = 12
 
 export function liveState(s: DemoState, emp: string): LiveState {
   const ps = [...(s.punches[emp] || [])].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0))
@@ -89,7 +94,7 @@ export function liveState(s: DemoState, emp: string): LiveState {
   if (st !== "out" && startTs && (Date.now() - new Date(startTs.replace(" ", "T")).getTime()) / 3.6e6 > MAX_OPEN_SHIFT_H) {
     return { st: "out", proj: null, task: null, labor: null, since: null, last, staleSince: startTs }
   }
-  return { st, proj, task, labor, since: startTs ? tsTime(startTs) : null, last }
+  return { st, proj, task, labor, since: startTs ? tsTime(startTs) : null, last, startTs: startTs || undefined }
 }
 
 export interface SegEnd { t: string; kind: string; p: Punch }

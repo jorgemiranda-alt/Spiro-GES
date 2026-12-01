@@ -462,7 +462,8 @@ export default function ProjectHoursView() {
   // Phone: the week stepper spans the row so both arrows stay in thumb reach.
   const controls = (
     <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
-      <WeekNav min={-1} max={1} className="max-sm:w-full max-sm:[&>div:first-child]:flex-1 max-sm:[&>div:first-child]:justify-between" />
+      {/* Past weeks are read-only; eight back covers a month-end look-back plus a pay-period correction. */}
+      <WeekNav min={-8} max={1} className="max-sm:w-full max-sm:[&>div:first-child]:flex-1 max-sm:[&>div:first-child]:justify-between" />
       <LayoutToggle className="max-sm:hidden" />
     </div>
   )

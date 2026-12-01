@@ -1,6 +1,8 @@
 import { useState } from "react"
-import { ChevronRight, Clock, FolderKanban, Info } from "lucide-react"
+import { Bell, BellRing, ChevronRight, Clock, FolderKanban } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -8,7 +10,7 @@ import { MetaPill, PageHeader } from "@/components/app/common"
 import { burn, livePlan } from "@/lib/engine"
 import { useUI } from "@/store/ui"
 import { StatusPill, type Tone } from "@/components/app/status"
-import { ODOO_DETAILS, PERSONAS, PROJECTS } from "@/data/reference-data"
+import { ODOO_DETAILS, PERSONAS, PROJECTS, SALARY_PROJECTS, balancesOnly } from "@/data/reference-data"
 import { levelOf, pctOf, roleTasks, rolesOf, rolesOn, visibleProjects, type Level, type PlanTask, type RoleSlice, type TeamMember } from "@/data/project-plans"
 import { locale } from "@/lib/dates"
 import { useT } from "@/lib/i18n"
@@ -115,7 +117,7 @@ export default function ProjectsView() {
   const { lang, t, at } = useT()
   const codes = visibleProjects(persona, s.odooAssignments[persona])
   // A project link on Home opens that project here.
-  const [picked, setPicked] = useState(() => { const f = useUI.getState().projectFocus; useUI.getState().focusProject(null); return f ?? codes[0] })
+  const [picked, setPicked] = useState(() => { const f = useUI.getState().projectFocus; useUI.getState().focusProject(null); return f ?? DASHBOARD_DEFAULT[persona] ?? codes[0] })
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const fmt = (v: number) => v.toLocaleString(locale(lang), { maximumFractionDigits: 1 })
   const statusText = (actual: number, budget: number) => {
@@ -179,11 +181,14 @@ export default function ProjectsView() {
             <h2 id="pd-summary" className="text-lg font-semibold">{project.name}</h2>
             <p className="text-sm text-muted-foreground">{project.client}{project.show !== "—" ? ` · ${project.show}` : ""} · {at("pdPeople", { n: plan.team.length })}</p>
           </div>
-          {entryView && (
-            <Button variant="outline" className="h-10 max-sm:w-full" onClick={() => useDemo.getState().go(entryView)}>
-              <Clock aria-hidden />{at("pdEnterHours")}
-            </Button>
-          )}
+          <div className="flex items-center gap-2 max-sm:w-full">
+            <AlertBell key={`${persona}:${code}`} persona={persona} code={code} name={project.name} />
+            {entryView && (
+              <Button variant="outline" className="h-10 max-sm:flex-1" onClick={() => useDemo.getState().go(entryView)}>
+                <Clock aria-hidden />{at("pdEnterHours")}
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3">
@@ -203,7 +208,7 @@ export default function ProjectsView() {
         <TabsList className="h-11 w-full sm:w-auto">
           <TabsTrigger value="roles" className="px-4">{at("pdRoles")}</TabsTrigger>
           <TabsTrigger value="tasks" className="px-4">{at("pdTasks")}</TabsTrigger>
-          <TabsTrigger value="away" className="px-4">{at("pdAway")}</TabsTrigger>
+          {!balancesOnly(persona) && <TabsTrigger value="away" className="px-4">{at("pdAway")}</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="away">
@@ -211,7 +216,6 @@ export default function ProjectsView() {
         </TabsContent>
 
         <TabsContent value="roles" className="space-y-3">
-          <p className="text-sm text-muted-foreground">{at("pdRoleNote")}</p>
           <section className="overflow-hidden rounded-3xl border bg-card shadow-soft" aria-label={at("pdRoles")}>
             <div className={cn("hidden gap-4 border-b bg-muted/60 px-5 py-2.5 text-xs font-medium tracking-wide text-muted-foreground uppercase md:grid", COLS)}>
               <span>{at("pdRoleTask")}</span><span className="text-right">{at("pdRoleEstimate")}</span><span className="text-right">{at("pdActual")}</span><span>{at("pdProgress")}</span>
@@ -324,11 +328,49 @@ export default function ProjectsView() {
           </section>
         </TabsContent>
       </Tabs>
-
-      <p className="flex gap-2 text-xs text-muted-foreground"><Info className="size-4 shrink-0" aria-hidden />{at("pdNotPowerBi")}</p>
     </div>
   )
 }
+
+/** DEC-144 (proposed): opt-in hours alerts per user and project, at 91 % and 100 % of a role's budget. Off by default. */
+function AlertBell({ persona, code, name }: { persona: string; code: string; name: string }) {
+  const key = `spiro.alerts.${persona}.${code}`
+  // ponytail: per-browser localStorage; the real app stores the subscription server-side.
+  const [on, setOn] = useState(() => { try { return localStorage.getItem(key) === "1" } catch { return false } })
+  const set = (v: boolean) => {
+    setOn(v)
+    try { v ? localStorage.setItem(key, "1") : localStorage.removeItem(key) } catch { /* private mode */ }
+  }
+  const toggle = () => {
+    const v = !on
+    set(v)
+    toast(v ? `Hours alerts on for ${name}` : `Hours alerts off for ${name}`, {
+      description: v ? "You'll be alerted when a role reaches 91% and 100% of its budgeted hours." : undefined,
+      action: { label: "Undo", onClick: () => set(!v) },
+    })
+  }
+  const tip = on ? "Hours alerts on. Click to turn off" : "Get hours alerts for this project"
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={tip}
+          aria-pressed={on}
+          onClick={toggle}
+          className={cn("size-10 shrink-0", on && "text-success hover:text-success")}
+        >
+          {on ? <BellRing className="fill-current" aria-hidden /> : <Bell aria-hidden />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Project the dashboard opens on per persona (falls back to the first assigned project). */
+const DASHBOARD_DEFAULT: Record<string, string> = { maya: SALARY_PROJECTS.nov, mayaEmea: SALARY_PROJECTS.nov }
 
 /** Roles table columns: role/task, role estimate, actual, progress. */
 const COLS = "md:grid-cols-[minmax(0,1fr)_112px_88px_200px]"

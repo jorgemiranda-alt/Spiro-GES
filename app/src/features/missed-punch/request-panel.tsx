@@ -146,18 +146,18 @@ export function PunchGapsCard() {
   const gaps = punchGaps(s, s.persona)
   if (!gaps.length) return null
   return (
-    <section aria-labelledby="mp-gaps" className="rounded-2xl border border-destructive/40 bg-card p-4 shadow-soft sm:p-5">
-      <h2 id="mp-gaps" className="flex items-center gap-2 text-base font-semibold"><TriangleAlert className="size-4 text-destructive" aria-hidden />{at("mpGapsTitle", { n: gaps.length })}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{at("mpGapsHelp")}</p>
-      <ul className="mt-2 divide-y">
+    <section aria-labelledby="mp-gaps" aria-describedby="mp-gaps-help" className="rounded-2xl border border-destructive/40 bg-card px-3 py-2 shadow-soft sm:px-4">
+      <h2 id="mp-gaps" className="flex items-center gap-1.5 text-sm font-semibold"><TriangleAlert className="size-3.5 text-destructive" aria-hidden />{at("mpGapsTitle", { n: gaps.length })}</h2>
+      <p id="mp-gaps-help" className="sr-only">{at("mpGapsHelp")}</p>
+      <ul className="divide-y">
         {gaps.map(g => (
-          <li key={g.date + g.type} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <span className="min-w-0 flex-1 text-sm">
-              <b className="block font-medium">{t(g.type === "OUT" ? "missed" : "missedIn")} · {fmtDay(g.date, lang)}</b>
-              {g.near && <span className="text-muted-foreground">{at(g.type === "OUT" ? "mpLastPunch" : "mpFirstPunch", { time: fmtClock(g.near, lang) })}</span>}
+          <li key={g.date + g.type} className="flex items-center gap-3 py-1.5">
+            <span className="min-w-0 flex-1 text-sm leading-snug sm:truncate">
+              <b className="font-medium">{t(g.type === "OUT" ? "missed" : "missedIn")} · {fmtDay(g.date, lang)}</b>
+              {g.near && <span className="text-muted-foreground"> · {at(g.type === "OUT" ? "mpLastPunch" : "mpFirstPunch", { time: fmtClock(g.near, lang) })}</span>}
             </span>
-            <Button size="sm" variant="outline" className="h-9 border-destructive/40 text-destructive hover:bg-destructive hover:text-white" onClick={() => show({ gap: g })}>
-              <ClockAlert /> {at("mpFix")}
+            <Button size="sm" variant="ghost" className="h-8 shrink-0 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => show({ gap: g })}>
+              <ClockAlert /> <span className="max-sm:sr-only">{at("mpFix")}</span>
             </Button>
           </li>
         ))}

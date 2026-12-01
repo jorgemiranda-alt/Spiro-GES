@@ -4,7 +4,7 @@ import { CalendarDays, CalendarPlus, ChevronRight, ClockAlert, Info, Users, type
 import { Button } from "@/components/ui/button"
 import { VIEW_ICONS } from "@/components/app/common"
 import { StatusPill, type Tone } from "@/components/app/status"
-import { PERSONAS, PROJECTS, type ViewId } from "@/data/reference-data"
+import { PERSONAS, PROJECTS, balancesOnly, type ViewId } from "@/data/reference-data"
 import { balancesFor } from "@/data/time-off"
 import { locale, parseYmd, todayStr, ymd } from "@/lib/dates"
 import { burn } from "@/lib/engine"
@@ -83,7 +83,7 @@ export default function HomeView() {
         { key: "approvals", icon: ClockAlert, label: at("ntKindPunch"), detail: at("mpWaitingN", { n: punchQueue(s).length }), onClick: () => go("approvals") }]
     : [
         { key: entry, icon: VIEW_ICONS[entry], label: t(entry), primary: true, onClick: () => go(entry) },
-        { key: "request", icon: CalendarPlus, label: tt("new"), onClick: () => openTimeOff({ startRequest: true }) },
+        ...(balancesOnly(emp) ? [] : [{ key: "request", icon: CalendarPlus, label: tt("new"), onClick: () => openTimeOff({ startRequest: true }) }]),
         ...(P.views.includes("timecard") ? [{ key: "timecard", icon: VIEW_ICONS.timecard, label: t("viewTc"), onClick: () => go("timecard") }] : []),
       ]
 
@@ -237,6 +237,7 @@ export default function HomeView() {
                   </li>
                 ))}
               </ul>
+              {!balancesOnly(emp) && <>
               <h3 className="mt-5 text-sm font-semibold">{ht("upcomingRequests")}</h3>
               {upcoming.length ? (
                 <ul className="mt-2 divide-y">
@@ -251,6 +252,7 @@ export default function HomeView() {
                 </ul>
               ) : <p className="mt-2 text-sm text-muted-foreground">{ht("noUpcomingLeave")}</p>}
               <Button variant="outline" className="mt-3 w-full" onClick={() => openTimeOff({ startRequest: true })}>{tt("new")} <ChevronRight /></Button>
+              </>}
             </section>
           )}
         </aside>

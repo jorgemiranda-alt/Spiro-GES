@@ -77,7 +77,7 @@ export function ClassicTimecard({ emp, days, locked, approved = {} }: { emp: str
         rows: [["Date", fmtDay(d.date, lang)], ["Time", fmtClock(tsTime(p.t), lang)], ["Punch", punchLabel(p)]],
         labor,
       })
-      const transferLabel = [s?.proj, s?.task, lob && lob !== s?.task ? lob : ""].filter(Boolean).join(" · ") || t("noProject")
+      const transferLabel = [s?.proj, s?.task, lob && lob !== s?.task ? lob : ""].filter(Boolean).join(" · ")
       return (
         <tr
           key={`${d.date}-${i}`}
@@ -113,7 +113,7 @@ export function ClassicTimecard({ emp, days, locked, approved = {} }: { emp: str
             {s && (
               <Cell
                 className="max-w-64 min-w-40"
-                label={`Transfer details: ${transferLabel}`}
+                label={transferLabel ? `Transfer details: ${transferLabel}` : "Transfer details"}
                 details={{
                   title: "Transfer details",
                   rows: [["Date", fmtDay(d.date, lang)], ["Time", `${fmtClock(s.in.t, lang)} – ${s.out ? fmtClock(s.out.t, lang) : s.live ? "In progress" : t("missed")}`], ["Project", [s.proj, s.proj && PROJECTS[s.proj]?.name].filter(Boolean).join(" · ") || t("noProject")], ...(s.task ? [["Task", s.task] as [string, string]] : [])],
@@ -211,7 +211,7 @@ function ClassicDayList({ days, locked, approved }: { days: Day[]; locked: boole
                   <div className="min-w-0 flex-1 text-sm">
                     <div className="flex items-center gap-1.5 font-medium">
                       {s.in.kind === "Transfer" && <ArrowRightLeft className="size-3.5 shrink-0 text-primary" aria-hidden />}
-                      <span className="truncate">{s.proj ? `${s.proj} · ${PROJECTS[s.proj]?.name || ""}` : t("noProject")}</span>
+                      <span className="truncate">{s.proj ? `${s.proj} · ${PROJECTS[s.proj]?.name || ""}` : ""}</span>
                     </div>
                     {s.missing && <MissedPill date={d.date} after={s.in.t} locked={locked} className="my-1" />}
                     {s.missingIn && <MissedPill type="IN" date={d.date} after={s.out!.t} locked={locked} className="my-1" />}
